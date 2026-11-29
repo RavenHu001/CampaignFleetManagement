@@ -16,6 +16,8 @@ internal sealed class PortPickerUi
 {
     private Button? _originalButton;
     private Button? _mapButton;
+    private TMP_Text? _mapLabel;
+    private LegacyText? _legacyMapLabel;
     private readonly List<GameObject> _markers = new();
     private TMP_FontAsset? _tmpFont;
     private Font? _legacyFont;
@@ -33,49 +35,101 @@ internal sealed class PortPickerUi
 
     internal void ShowEntry(Button original, Action enter)
     {
-        // 原版会复用弹窗。每个确认按钮只挂一个地图入口，原组件重建时再换新。
         if (_mapButton == null || !_mapButton || _originalButton != original)
         {
             if (_mapButton)
                 Object.Destroy(_mapButton!.gameObject);
 
             _originalButton = original;
-            var originalObject = original.gameObject;
-            var copy = Object.Instantiate(originalObject, original.transform.parent, false);
-            copy.name = "CampaignFleetManagement_MapSelect";
-            _mapButton = copy.GetComponent<Button>();
-            // 克隆只复用外观。换掉复制来的事件对象，避免地图入口直接触发原版确认。
-            _mapButton.onClick = new Button.ButtonClickedEvent();
-            _mapButton.onClick.AddListener((UnityAction)enter);
-            copy.transform.SetSiblingIndex(original.transform.GetSiblingIndex());
-
-            // 有布局组时交给游戏排列。固定坐标的弹窗把入口放到确认按钮左侧。
-            if (!original.transform.parent.GetComponent<LayoutGroup>()
-                && original.transform.TryCast<RectTransform>() is { } originalRect
-                && copy.transform.TryCast<RectTransform>() is { } copyRect)
-            {
-                copyRect.anchoredPosition = originalRect.anchoredPosition
-                    + Vector2.left * (Mathf.Max(80f, originalRect.rect.width) + 12f);
-            }
+            _mapButton = CreateEntry(original, enter);
         }
 
         var label = Text("在地图上选", "Select on map");
-        // 复用原版标签字体和字库，让地图提示与弹窗采用同一套字体资源。
-        var tmp = _mapButton!.GetComponentInChildren<TMP_Text>(true);
-        var legacy = _mapButton.GetComponentInChildren<LegacyText>(true);
-        if (tmp)
-        {
-            _tmpFont = tmp.font;
-            tmp.text = label;
-        }
-        else if (legacy)
-        {
-            _legacyFont = legacy.font;
-            legacy.text = label;
-        }
+        if (_mapLabel)
+            _mapLabel!.text = label;
+        if (_legacyMapLabel)
+            _legacyMapLabel!.text = label;
 
         _mapButton.interactable = true;
         _mapButton.gameObject.SetActive(true);
+    }
+
+    private Button CreateEntry(Button original, Action enter)
+    {
+        // 游戏会重新本地化原版按钮。新按钮只复用纹理和字体，标签由 Mod 持有。
+        var entry = new GameObject("CampaignFleetManagement_MapSelect", Il2CppType.Of<RectTransform>());
+        var originalRect = original.transform.Cast<RectTransform>();
+        var rect = entry.transform.Cast<RectTransform>();
+        rect.SetParent(originalRect.parent, false);
+        rect.anchorMin = originalRect.anchorMin;
+        rect.anchorMax = originalRect.anchorMax;
+        rect.pivot = originalRect.pivot;
+        rect.sizeDelta = originalRect.sizeDelta;
+        rect.localScale = originalRect.localScale;
+        rect.anchoredPosition = originalRect.anchoredPosition;
+        rect.SetSiblingIndex(originalRect.GetSiblingIndex());
+        if (!originalRect.parent.GetComponent<LayoutGroup>())
+            rect.anchoredPosition += Vector2.left * (Mathf.Max(80f, originalRect.rect.width) + 12f);
+
+        var background = entry.AddComponent<Image>();
+        var originalImage = original.image;
+        if (originalImage)
+        {
+            background.sprite = originalImage.sprite;
+            background.type = originalImage.type;
+            background.color = originalImage.color;
+        }
+
+        var button = entry.AddComponent<Button>();
+        button.targetGraphic = background;
+        button.colors = original.colors;
+        button.onClick.AddListener((UnityAction)enter);
+        CreateEntryLabel(original, rect);
+        return button;
+    }
+
+    private void CreateEntryLabel(Button original, RectTransform parent)
+    {
+        var label = new GameObject("MapSelectLabel", Il2CppType.Of<RectTransform>());
+        var rect = label.transform.Cast<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(8f, 0f);
+        rect.offsetMax = new Vector2(-8f, 0f);
+
+        var tmp = original.GetComponentInChildren<TMP_Text>(true);
+        var legacy = original.GetComponentInChildren<LegacyText>(true);
+        _mapLabel = null;
+        _legacyMapLabel = null;
+        _tmpFont = tmp ? tmp.font : null;
+        _legacyFont = legacy ? legacy.font : null;
+        if (tmp)
+        {
+            _mapLabel = label.AddComponent<TextMeshProUGUI>();
+            _mapLabel.font = _tmpFont;
+            _mapLabel.fontSharedMaterial = tmp.fontSharedMaterial;
+            _mapLabel.alignment = TextAlignmentOptions.Center;
+            _mapLabel.color = tmp.color;
+            _mapLabel.fontStyle = tmp.fontStyle;
+            _mapLabel.fontSize = tmp.fontSize;
+            _mapLabel.fontSizeMax = tmp.fontSize;
+            _mapLabel.fontSizeMin = Mathf.Min(tmp.fontSize, 14f);
+            _mapLabel.enableAutoSizing = true;
+            _mapLabel.raycastTarget = false;
+        }
+        else
+        {
+            _legacyMapLabel = label.AddComponent<LegacyText>();
+            _legacyMapLabel.font = _legacyFont ? _legacyFont : Resources.GetBuiltinResource<Font>("Arial.ttf");
+            _legacyMapLabel.alignment = TextAnchor.MiddleCenter;
+            _legacyMapLabel.color = legacy ? legacy.color : Color.white;
+            _legacyMapLabel.fontSize = legacy ? legacy.fontSize : 20;
+            _legacyMapLabel.resizeTextMaxSize = _legacyMapLabel.fontSize;
+            _legacyMapLabel.resizeTextMinSize = Mathf.Min(_legacyMapLabel.fontSize, 14);
+            _legacyMapLabel.resizeTextForBestFit = true;
+            _legacyMapLabel.raycastTarget = false;
+        }
     }
 
     internal void HideEntry()

@@ -213,7 +213,7 @@ internal sealed class MapPortPicker
         }
 
         // 让原版根据恢复后的舰船选择重新计算候选。其回调会绑定到这次新生成的弹窗。
-        // 在建舰仍使用行按钮。已服役舰沿用原版按出发港分组的换港动作。
+        // 在建舰使用发起舰船行的按钮。已服役舰沿用原版的单舰换港动作。
         opener.onClick.Invoke();
         var reopened = _reopened;
         if (reopened == null || !reopened.Value.Popup || !reopened.Value.Popup.IsCurrentPopupActive())
@@ -223,7 +223,8 @@ internal sealed class MapPortPicker
         }
 
         var popup = reopened.Value.Popup;
-        if (!SelectPortRow(popup, session.Destination) || !popup.SelectButton.IsInteractable())
+        if (!reopened.Value.Request.CandidatePorts.Contains(session.Destination)
+            || !SelectPortRow(popup, session.Destination) || !popup.SelectButton.IsInteractable())
         {
             FinishWithMessage("原版港口列表已变化，请重新选港。", "The original port options changed. Select a port again.");
             ObservePopup(popup, reopened.Value.Request);
@@ -249,7 +250,7 @@ internal sealed class MapPortPicker
         for (var index = 0; index < rows.Count; index++)
         {
             var row = rows[index];
-            if (!row || !row.portElement || row.portElement.Id != destination || !row.Btn.IsInteractable())
+            if (!row || !row.portElement || row.portElement.Id != destination || !row.Btn)
                 continue;
 
             // 点击原版行会按当次列表的绑定设置选项索引和高亮，确认按钮随后使用这个索引。

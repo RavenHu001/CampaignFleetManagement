@@ -30,14 +30,14 @@ internal static class PortSelectionPatches
             new[] { typeof(Vector3) })
             ?? throw new MissingMethodException(nameof(CampaignMap), nameof(CampaignMap.OnClickDetected));
 
-        // 原版 Show 完成后才有可交互的选项行。地图点击则需在原版打开港口详情或派令前决定是否消费。
+        // Show 创建原版弹窗后再添加地图入口。地图点击需在原版打开港口详情或派令前决定是否消费。
         harmony.Patch(show, postfix: new HarmonyMethod(typeof(PortSelectionPatches), nameof(AfterShow)));
         harmony.Patch(click, prefix: new HarmonyMethod(typeof(PortSelectionPatches), nameof(BeforePortClick)));
         harmony.Patch(worldClick, prefix: new HarmonyMethod(typeof(PortSelectionPatches), nameof(BeforeWorldClick)));
     }
 
-    // __2 是 Show 的 optionSelected，__4 是港口选项映射。按参数位置绑定可避开生成程序集中的参数名变化。
-    private static void AfterShow(ListSelectionPopupUI __instance, GameAction __2, PortOptions __4)
+    // 按参数位置读取 Show 的原版选项、选择回调和港口映射。
+    private static void AfterShow(ListSelectionPopupUI __instance, OptionNames __1, GameAction __2, PortOptions __4)
     {
         var mod = Mod.Instance;
         if (mod == null)
@@ -50,7 +50,7 @@ internal static class PortSelectionPatches
             if (fleet == null || !fleet || fleet.SelectionWindow != __instance)
                 return;
 
-            var request = __2 == null || __4 == null ? null : FleetPortRequest.Capture(fleet, __instance, __2);
+            var request = __1 == null || __2 == null || __4 == null ? null : FleetPortRequest.Capture(fleet, __2, __1, __4);
             if (request != null)
                 mod.Probe($"Popup {request.Operation}: {request.CandidatePorts.Count} port(s), {request.ShipCount} affected ship(s), {request.SelectedShips.Length} selected row(s).");
             mod.Picker.ObservePopup(__instance, request);

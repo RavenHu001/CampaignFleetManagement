@@ -1,4 +1,4 @@
-CampaignFleetManagement v0.1.0 使用说明
+CampaignFleetManagement v0.1.2 使用说明
 Ultimate Admiral: Dreadnoughts 战役 Mod
 
 适用环境
@@ -11,10 +11,11 @@ Windows x64，UAD 1.7.0.0（Steam build 20510515），MelonLoader 0.7.3。
 3. 启动游戏，在游戏目录下的 MelonLoader\Latest.log 中看到 Fleet port selection hooks installed. 即表示加载成功。
 
 游戏内使用
-1. 进入战役的「舰队」页。在建舰点舰船行的港口选择按钮。给已服役舰调港时，先选中一艘或多艘舰船，再点「更改港口」。
+1. 进入战役的「舰队」页。单艘在建舰可以直接点该行的「Select Port」。批量指定完工港时，先选中在建舰，再点其中一行的港口按钮。给已服役舰调港时，选中一艘，再点「更改港口」。
 2. 在弹窗里点「在地图上选」。带金色菱形的港口是本次可选目标。
 3. 点击目标港的旗标。Mod 会自动返回舰队页，由原版流程提交。按 Esc 可以取消并恢复原来的舰船选择。
-4. 在建舰会将目标港记为完工港。已服役舰会收到调港命令，分驻多港的舰船由游戏按出发港分批处理。
+4. 在建舰会将目标港记为完工港，已服役舰会收到调港命令。已服役舰多选时沿用游戏原有界面。
+5. 吨位只作参考。原版港口列表中的满载和超载港口也可以在地图上选。
 
 卸载
 关闭游戏，移除游戏目录下的 Mods\CampaignFleetManagement.dll。
