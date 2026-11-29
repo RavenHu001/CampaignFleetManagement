@@ -2,14 +2,14 @@
 
 在战役「舰队」页加入地图选港和常设舰队。地图选港减少在长列表中查找港口的操作。常设舰队记录一批舰船的编制归属，让玩家从同一处管理它们的出航、转港和返港。两个功能共用地图选港交互，舰船状态、港口容量、导航和回合推进由游戏处理。
 
-开发基线为本机 UAD 1.7.0.0（Steam build 20510515，revision 17931）、MelonLoader 0.7.3、FoF 1.1.0 和 TAF 3.21.1。计划实现为独立的 C# MelonLoader Mod，使用本机 IL2CPP 互操作程序集和 Harmony。以下方法入口已完成静态核对，实机验收见文末。[本机运行日志](<E:/steamLibrary/steamapps/common/Ultimate Admiral Dreadnoughts/MelonLoader/Latest.log:195>) · [游戏构建版本](<E:/steamLibrary/steamapps/common/Ultimate Admiral Dreadnoughts/version.xml:3>)
+开发基线为本机 UAD 1.7.0.0（Steam build 20510515，revision 17931）、MelonLoader 0.7.3、FoF 1.1.0 和 TAF 3.21.1。地图选港已实现为独立的 C# MelonLoader Mod，使用本机 IL2CPP 互操作程序集和 Harmony。常设舰队仍处于方案阶段。游戏版本可查 `version.xml` 和 MelonLoader 启动日志。文中的原生调用位置来自对该构建运行 Cpp2IL 生成的 `IsilDump/Assembly-CSharp` 输出。
 
 ## 地图选港
 
 ### 玩家交互
 
 1. 在舰队页打开原版选港列表，点「在地图上选」进入战役地图。
-2. 地图标出该次操作可选的港口，保留平移和缩放。点中候选港后执行命令并回到舰队页。点不可用港口时保留当前选择模式。
+2. 地图标出该次操作可选的港口，保留平移和缩放。点中候选港后返回舰队页，由原版确认流程执行命令。点不可用港口时保留当前选择模式。
 3. 按 Esc 返回原舰队页及原有舰船选择。原版港口列表仍可用于选港。
 
 | 选港入口 | 地图确认后的行为 |
@@ -19,12 +19,44 @@
 
 ### 实现入口
 
-- 两种选港都经过 `ListSelectionPopupUI.Show`，使用相同的标题。通过明确的舰队页动作来源识别弹窗，从 `Show` 参数取得原版选项、港口对象与 `Action<int>` 回调。
-- 切换前保留候选索引、运行时港口标识、原版回调和发起选择。`GameManager.ChangeStateUI(WorldMap)` 可沿用 `CampaignFleetWindow.LookAtShip` 的切图方式。离开舰队页会关闭弹窗并销毁选项行，因此将选港上下文保存在 Mod 侧。
-- 接入 `MapUI.InitPortsUI` 注册的港口图标点击，在选港模式中按 `PortElement` 对象或其运行时标识匹配候选。提交前检查目标仍有效，且原操作上下文仍属于同一战役。一次有效点击只提交一次，并消费该次输入，以免同时打开港口详情或触发地图派令。
-- 正常提交后沿用原版刷新及选择处理。取消、离开战役或切换存档时释放回调和高亮。回到舰队页需要恢复选择时，按舰船 GUID 重新解析可见行。
+- 两种选港都经过 `ListSelectionPopupUI.Show`，使用相同的标题。补丁限定在舰队页的弹窗实例，通过 `Action<int>` 的目标识别操作，从已生成且可交互的港口行收集候选。
+- 记录操作类型、候选港口 ID 和选中舰船 GUID 后，通过 `GameManager.ChangeStateUI(WorldMap)` 切图。原版离开舰队页时会销毁选项行，再次进入舰队页时会清空选择。返回后先恢复原来的舰船选择，再打开新的原版选港列表。
+- 接入 `MapUI.InitPortsUI` 注册的港口图标点击。使用图标所属 `CampaignMapElement.Id` 匹配港口，港口 ID 与省份 ID 可能不同。一次有效点击只提交一次。选港期间拦截普通港口菜单和地图派令。
+- 在返回后生成的新列表中按港口 ID 匹配目标，依次调用原版港口行和确认按钮。取消时恢复原选择。战役、回合或目标变化时结束该次操作并清理高亮。
 
-原版换港回调按出发港调用 `CampaignShipsMovementManager.MoveVessels`。在建舰回调写入 `VesselEntity.VesselBuildingSelectedLocation`。两条路径各自使用原版给出的索引。[换港回调](<E:/Games/UAD/modDelopment/.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/CampaignFleetWindow_NestedType___c__DisplayClass59_3.txt:468>) · [在建舰选港回调](<E:/Games/UAD/modDelopment/.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/CampaignFleetWindow_NestedType___c__DisplayClass62_3.txt>) · [地图港口点击](<E:/Games/UAD/modDelopment/.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/MapUI_NestedType___c__DisplayClass65_0.txt:14>)
+原版换港回调按出发港调用 `CampaignShipsMovementManager.MoveVessels`。在建舰回调写入 `VesselEntity.VesselBuildingSelectedLocation`。两条路径各自使用原版给出的索引。换港回调（`CampaignFleetWindow_NestedType___c__DisplayClass59_3.txt`，第 468 行） · 在建舰选港回调（`CampaignFleetWindow_NestedType___c__DisplayClass62_3.txt`） · 地图港口点击（`MapUI_NestedType___c__DisplayClass65_0.txt`，第 14 行）
+
+### 源码与界面时序
+
+| 源码 | 职责 |
+| --- | --- |
+| [PortSelectionPatches.cs](../src/PortSelectionPatches.cs) | 识别舰队页的原版选港弹窗，接管港口图标与普通地图点击。 |
+| [FleetPortRequest.cs](../src/FleetPortRequest.cs) | 记录原选中舰船、操作来源和目的港候选。已服役舰换港另外记录原版资格检查后保留的舰船及出发港。 |
+| [MapPortPicker.cs](../src/MapPortPicker.cs) | 管理切图、返回、恢复选择和原版确认。 |
+| [PortPickerUi.cs](../src/PortPickerUi.cs) | 复用原版按钮样式，显示候选港金色菱形与操作提示。 |
+
+进入地图前显式关闭旧弹窗并刷新界面，避免旧弹窗遮挡地图。选中有效港口后保留输入接管到本帧结束，防止连点重复触发。下一帧切回舰队页，等页面激活后按舰船 GUID 恢复原选中行。重新生成的弹窗必须对应同一次操作，目标仍在可交互选项中，才能调用原版确认。原版收藏港排序可能改变列表顺序，因此目的港按港口 ID 定位，再用该行关联的原版索引提交。
+
+FoF 的港口 ID 与省份 ID 可能不同。例如蓬塔德尔加达的港口 ID 为 `ponta_delgada`，省份 ID 为 `azores`。候选标记和点击识别均使用港口 ID。诊断日志同时记录两者，方便排查地图数据替换后的差异。
+
+### 本机构建与探针
+
+将 `UAD_GAME_DIR` 指向已生成 MelonLoader IL2CPP 互操作程序集的游戏目录，执行 `dotnet build -c Release`。将生成的 `CampaignFleetManagement.dll` 放入游戏的 `Mods` 目录。
+
+MelonLoader 的 `CampaignFleetManagement` 偏好项中，`ProbeLogs` 默认开启，控制诊断输出。`ProbeOnly` 默认关闭。启用后保留原版事件观察，适合核对新游戏版本的绑定。
+
+### 第一阶段验证记录
+
+在 UAD 1.7.0.0、FoF 1.1.0 和 TAF 3.21.1 环境中，用隔离的战役存档副本触发游戏原生 UI 事件。
+
+| 场景 | 核对结果 |
+| --- | --- |
+| 单艘在建舰 | 完工港赋值为蓬塔德尔加达。 |
+| 两艘在建舰 | 两艘均使用蓬塔德尔加达作为完工港。 |
+| 两艘同港已服役舰 | 两艘的派令目标均为马斯喀特，出发港为卡拉奇。 |
+| 两艘异港已服役舰 | 上海和青岛的出发组均以海州为目标。 |
+
+重复点击只产生一次提交。界面截图确认了弹窗地图入口、原版弹窗关闭以及 FoF 港口旗标旁的候选标记。测试前后三个原战役存档的 SHA-256 一致。Esc、实际鼠标拖拽和缩放，以及跨回合完工或到港留作后续手动验收。
 
 ## 常设舰队
 
@@ -32,7 +64,7 @@
 
 在舰队页提供可展开的舰队列表。玩家可从现有舰船多选创建舰队，随后重命名、增减成员或解散编制。舰队行显示成员数及主要位置或状态，展开后可以定位和管理单舰。首版拟覆盖玩家的现役水面舰，每艘舰最多归属一支常设舰队。
 
-每支常设舰队保存独立 GUID、名称和成员的 `VesselEntity.id`。归属在出航、靠港和维修期间保留，沉没、拆解、出售或易主后按当前战役数据核销。编制视图从现有舰船数据读取状态。同一支常设舰队可能对应多个港口和海上行动。原版 `TaskForce` 用于执行海上行动，其成员可在靠港时退出，整支行动编队也可能在清空或合并后被移除。[靠港处理](<E:/Games/UAD/modDelopment/.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/CampaignController_NestedType__ProcessTaskForces_d__173.txt:1410>) · [清理空编队](<E:/Games/UAD/modDelopment/.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/CampaignController_NestedType_Data.txt:4226>)
+每支常设舰队保存独立 GUID、名称和成员的 `VesselEntity.id`。归属在出航、靠港和维修期间保留，沉没、拆解、出售或易主后按当前战役数据核销。编制视图从现有舰船数据读取状态。同一支常设舰队可能对应多个港口和海上行动。原版 `TaskForce` 用于执行海上行动，其成员可在靠港时退出，整支行动编队也可能在清空或合并后被移除。靠港处理（`CampaignController_NestedType__ProcessTaskForces_d__173.txt`，第 1410 行） · 清理空编队（`CampaignController_NestedType_Data.txt`，第 4226 行）
 
 ### 批量命令
 
@@ -54,7 +86,7 @@
 - 读档时从实际使用的存档内容获取快照标识，等舰船和原版海上编队重建后，再按当前玩家舰船 GUID 恢复名册。缺失或损坏的附属文件按空编制处理，同时保留旧版本文件以供回读。
 - 改装场景需要验证舰船 GUID 的延续。只有原版流程能提供明确的旧舰与新舰对应关系时，才迁移成员身份。
 
-原版 `SaveInternal` 通过 `Storage.WriteByte` 写出战役快照，加载协程随后重建舰船与 `TaskForce`。TAF 也参与战役保存和加载，需验证保存是否真实完成与读档后哪些成员仍可解析。[写入战役存档](<E:/Games/UAD/modDelopment/.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/GameManager.txt:15880>) · [重建原版海上编队](<E:/Games/UAD/modDelopment/.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/GameManager_NestedType__LoadCampaign_d__98.txt:10909>)
+原版 `SaveInternal` 通过 `Storage.WriteByte` 写出战役快照，加载协程随后重建舰船与 `TaskForce`。TAF 也参与战役保存和加载，需验证保存是否真实完成与读档后哪些成员仍可解析。写入战役存档（`GameManager.txt`，第 15880 行） · 重建原版海上编队（`GameManager_NestedType__LoadCampaign_d__98.txt`，第 10909 行）
 
 ## 开发顺序与实机验收
 

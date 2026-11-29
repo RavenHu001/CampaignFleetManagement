@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <UadGameDir Condition="'$(UadGameDir)' == ''">$(UAD_GAME_DIR)</UadGameDir>
+  </PropertyGroup>
+
+  <!-- 运行时由本机游戏和 MelonLoader 提供这些 DLL，构建输出只发布 Mod 自身。 -->
+  <ItemDefinitionGroup>
+    <Reference>
+      <Private>false</Private>
+    </Reference>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <Reference Include="MelonLoader" HintPath="$(UadGameDir)\MelonLoader\net6\MelonLoader.dll" />
+    <Reference Include="0Harmony" HintPath="$(UadGameDir)\MelonLoader\net6\0Harmony.dll" />
+    <Reference Include="Il2CppInterop.Runtime" HintPath="$(UadGameDir)\MelonLoader\net6\Il2CppInterop.Runtime.dll" />
+    <Reference Include="Il2CppInterop.Common" HintPath="$(UadGameDir)\MelonLoader\net6\Il2CppInterop.Common.dll" />
+    <Reference Include="Assembly-CSharp" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\Assembly-CSharp.dll" />
+    <Reference Include="Il2Cppmscorlib" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\Il2Cppmscorlib.dll" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.CoreModule.dll" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.InputLegacyModule.dll" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.TextRenderingModule.dll" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.UIModule.dll" />
+    <Reference Include="UnityEngine.UI" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.UI.dll" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\Unity.TextMeshPro.dll" />
+  </ItemGroup>
+
+  <!-- 首次启动 MelonLoader 后，才会生成游戏版本对应的 IL2CPP 互操作程序集。 -->
+  <Target Name="CheckGameReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(UadGameDir)\MelonLoader\Il2CppAssemblies\Assembly-CSharp.dll')"
+           Text="Set UadGameDir or UAD_GAME_DIR to a UAD installation with MelonLoader-generated IL2CPP assemblies." />
+  </Target>
+</Project>

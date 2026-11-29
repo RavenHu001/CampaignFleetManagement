@@ -1,0 +1,281 @@
+using System;
+using Il2Cpp;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace CampaignFleetManagement;
+
+/// <summary>在舰队弹窗、战役地图和原版确认之间维护一次选港会话。</summary>
+internal sealed class MapPortPicker
+{
+    private readonly Mod _mod;
+    private readonly PortPickerUi _ui = new();
+    // _offer 只在当前原版弹窗可用时提供地图入口。切图后，_session 持有本次请求。
+    private ListSelectionPopupUI? _originalPopup;
+    private FleetPortRequest? _offer;
+    private Session? _session;
+    private (ListSelectionPopupUI Popup, FleetPortRequest Request)? _reopened;
+
+    // 地图点选 → 下一帧切回舰队 → 等待舰队页可用 → 用原版动作重开并确认。
+    // 取消也走返回流程，以便在舰队页恢复原先选中的舰船。
+    private enum Phase { Map, Returning, WaitingForFleet, Reopening }
+
+    private sealed class Session
+    {
+        internal Session(FleetPortRequest request, CampaignController.Data campaign, long turn)
+        {
+            Request = request;
+            Campaign = campaign;
+            Turn = turn;
+        }
+
+        internal FleetPortRequest Request { get; }
+        internal CampaignController.Data Campaign { get; }
+        internal long Turn { get; }
+        internal Phase Phase { get; set; }
+        // Esc 走相同的返回流程，目的港为空时只恢复选择。
+        internal string? Destination { get; set; }
+        internal int ClickFrame { get; set; }
+        internal float FleetReadyDeadline { get; set; }
+    }
+
+    internal MapPortPicker(Mod mod) => _mod = mod;
+
+    internal bool IsPickingOnMap =>
+        _session != null && GameManager.Instance?.CurrentStateUI == GameManager.UIState.WorldMap;
+
+    internal void ObservePopup(ListSelectionPopupUI popup, FleetPortRequest? request)
+    {
+        // 重开原版弹窗会同步再次进入 Show Postfix。在此只接收与本次请求匹配的新弹窗。
+        if (_session?.Phase == Phase.Reopening)
+        {
+            if (request != null && _session.Request.Matches(request))
+                _reopened = (popup, request);
+            return;
+        }
+
+        if (_mod.ProbeOnly || request == null || request.CandidatePorts.Count == 0)
+        {
+            _offer = null;
+            _originalPopup = null;
+            _ui.HideEntry();
+            return;
+        }
+
+        _offer = request;
+        _originalPopup = popup;
+        _ui.ShowEntry(popup.SelectButton, Begin);
+    }
+
+    // 返回 true 表示该次点击由选港流程处理，Harmony Prefix 会跳过原版港口点击。
+    internal bool ConsumePortClick(string? portId, string? provinceId, bool dragging)
+    {
+        var session = _session;
+        if (session == null || !IsPickingOnMap)
+            return false;
+
+        if (session.Phase != Phase.Map || dragging)
+        {
+            _mod.Probe($"Port input suppressed: {session.Phase}, dragging {dragging}.");
+            return true;
+        }
+
+        if (!CampaignMatches(session))
+        {
+            Discard();
+            return true;
+        }
+
+        if (portId == null || !session.Request.CandidatePorts.Contains(portId))
+        {
+            _mod.Probe($"Port {portId} (province {provinceId}) is not a current candidate.");
+            _ui.SetStatus(PortPickerUi.Text("该港口不可用，请选择高亮港口", "Choose a highlighted port"));
+            return true;
+        }
+
+        session.Destination = portId;
+        QueueReturn(session);
+        _mod.Probe($"Map accepted {session.Request.Operation} target: {portId}.");
+        return true;
+    }
+
+    internal void Update()
+    {
+        _ui.Update();
+        var session = _session;
+        if (session == null)
+            return;
+
+        var manager = GameManager.Instance;
+        var state = manager?.CurrentStateUI;
+        if (!CampaignMatches(session))
+        {
+            _mod.Probe("Map selection ended because the campaign or turn changed.");
+            Discard();
+            return;
+        }
+
+        if (session.Phase == Phase.WaitingForFleet)
+        {
+            if (state != GameManager.UIState.WorldFleet)
+                Discard();
+            else if (G.ui.FleetWindow is { } fleet && fleet && fleet.IsActive)
+                RestoreAndSubmit(session, fleet);
+            else if (Time.unscaledTime >= session.FleetReadyDeadline)
+                FinishWithMessage("舰队页面未就绪，请重新选港。", "The fleet page did not reopen. Select a port again.");
+            return;
+        }
+
+        if (state != GameManager.UIState.WorldMap)
+        {
+            Discard();
+            return;
+        }
+
+        if (session.Phase == Phase.Map && Input.GetKeyDown(KeyCode.Escape))
+            QueueReturn(session);
+
+        if (session.Phase == Phase.Returning && Time.frameCount != session.ClickFrame)
+        {
+            _ui.EndMap();
+            session.Phase = Phase.WaitingForFleet;
+            // UI 状态先切换，舰队页和选中行随后才就绪。等待面板激活后再恢复选择。
+            session.FleetReadyDeadline = Time.unscaledTime + 3f;
+            manager!.ChangeStateUI(GameManager.UIState.WorldFleet, true);
+            G.ui.Refresh();
+        }
+    }
+
+    internal void Discard()
+    {
+        _session = null;
+        _offer = null;
+        _originalPopup = null;
+        _reopened = null;
+        _ui.EndMap();
+        _ui.HideEntry();
+    }
+
+    private void Begin()
+    {
+        try
+        {
+            var request = _offer;
+            var popup = _originalPopup;
+            var manager = GameManager.Instance;
+            var campaign = CampaignController.Instance;
+            if (_session != null || _mod.ProbeOnly || request == null || popup == null || !popup
+                || !popup.IsCurrentPopupActive() || manager?.CurrentState != GameManager.GameState.World
+                || manager.CurrentStateUI != GameManager.UIState.WorldFleet || GameManager.IsLoading || GameManager.IsLoadingScreenActive
+                || campaign?.CampaignData == null || G.ui.nextTurnCoroutine != null)
+                return;
+
+            _session = new Session(request, campaign.CampaignData, campaign.CurrentDate.AsDate().Ticks);
+            _originalPopup = null;
+            _offer = null;
+            // 先让原版关闭弹窗并释放输入，再切图并刷新界面。
+            // 只改 UI 状态时，旧弹窗仍可能挡住地图。保存的舰船和港口 ID 可在返回后重新解析。
+            popup.Hide();
+            manager.ChangeStateUI(GameManager.UIState.WorldMap, true);
+            G.ui.Refresh();
+            _ui.BeginMap(request.CandidatePorts);
+            _mod.Probe($"Map opened for {request.Operation}.");
+        }
+        catch (Exception error)
+        {
+            Discard();
+            _mod.LoggerInstance.Warning($"Could not open fleet map selector: {error}");
+        }
+    }
+
+    private void RestoreAndSubmit(Session session, CampaignFleetWindow fleet)
+    {
+        if (!session.Request.RestoreSelection(fleet, out var source))
+        {
+            FinishWithMessage("无法恢复原舰船选择，请重新选港。", "The original ship selection could not be restored.");
+            return;
+        }
+
+        if (session.Destination == null)
+        {
+            Discard();
+            _mod.Probe("Map port selection cancelled.");
+            return;
+        }
+
+        session.Phase = Phase.Reopening;
+        _reopened = null;
+        Button? opener = session.Request.Operation == PortOperation.Construction ? source?.PortSelectionButton : fleet.ChangePort;
+        if (opener == null || !opener || !opener.isActiveAndEnabled)
+        {
+            FinishWithMessage("当前舰船无法执行原选港操作。", "The original port action is unavailable.");
+            return;
+        }
+
+        // 让原版根据恢复后的舰船选择重新计算候选。其回调会绑定到这次新生成的弹窗。
+        // 在建舰仍使用行按钮。已服役舰沿用原版按出发港分组的换港动作。
+        opener.onClick.Invoke();
+        var reopened = _reopened;
+        if (reopened == null || !reopened.Value.Popup || !reopened.Value.Popup.IsCurrentPopupActive())
+        {
+            FinishWithMessage("原版选港操作已变化，请重新选港。", "The original port action changed. Select a port again.");
+            return;
+        }
+
+        var popup = reopened.Value.Popup;
+        if (!SelectPortRow(popup, session.Destination) || !popup.SelectButton.IsInteractable())
+        {
+            FinishWithMessage("原版港口列表已变化，请重新选港。", "The original port options changed. Select a port again.");
+            ObservePopup(popup, reopened.Value.Request);
+            return;
+        }
+
+        // 清除挂起的命令后再调用原版确认。即使游戏刷新界面并重入补丁，也只能执行一次。
+        Discard();
+        popup.SelectButton.onClick.Invoke();
+        _mod.Probe($"Original {session.Request.Operation} command submitted: {session.Destination}.");
+    }
+
+    private void FinishWithMessage(string chinese, string english)
+    {
+        Discard();
+        _ui.Notify(PortPickerUi.Text(chinese, english));
+        _mod.Probe(english);
+    }
+
+    private static bool SelectPortRow(ListSelectionPopupUI popup, string destination)
+    {
+        var rows = popup.templates;
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var row = rows[index];
+            if (!row || !row.portElement || row.portElement.Id != destination || !row.Btn.IsInteractable())
+                continue;
+
+            // 点击原版行会按当次列表的绑定设置选项索引和高亮，确认按钮随后使用这个索引。
+            row.Btn.onClick.Invoke();
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void QueueReturn(Session session)
+    {
+        // 保持地图接管到当前输入帧结束，先吞掉同帧的第二次点击，再从 Update 切页。
+        session.Phase = Phase.Returning;
+        session.ClickFrame = Time.frameCount;
+    }
+
+    private static bool CampaignMatches(Session session)
+    {
+        var campaign = CampaignController.Instance;
+        // 战役对象和回合日期必须同时匹配。读档、切战役或推进回合都会使挂起的选择失效。
+        var active = campaign?.CampaignData;
+        return active != null && active.Pointer == session.Campaign.Pointer
+            && GameManager.Instance?.CurrentState == GameManager.GameState.World
+            && !GameManager.IsLoading && !GameManager.IsLoadingScreenActive
+            && G.ui != null && G.ui.nextTurnCoroutine == null
+            && campaign!.CurrentDate.AsDate().Ticks == session.Turn;
+    }
+}

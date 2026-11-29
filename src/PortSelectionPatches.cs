@@ -1,0 +1,106 @@
+using System;
+using HarmonyLib;
+using Il2Cpp;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using GameAction = Il2CppSystem.Action<int>;
+using PortOptions = Il2CppSystem.Collections.Generic.Dictionary<string, Il2Cpp.PortElement>;
+using OptionNames = Il2CppSystem.Collections.Generic.List<string>;
+
+namespace CampaignFleetManagement;
+
+/// <summary>将原版舰队弹窗和地图点击接到选港流程，保留普通战役操作的入口。</summary>
+internal static class PortSelectionPatches
+{
+    private static bool _loggedMapClick;
+
+    internal static void Install(HarmonyLib.Harmony harmony)
+    {
+        // Show 也被其他弹窗流程复用。按 IL2CPP 参数类型绑定完整签名，避免选到继承的 Show。
+        var show = AccessTools.DeclaredMethod(typeof(ListSelectionPopupUI), nameof(ListSelectionPopupUI.Show),
+            new[] { typeof(string), typeof(OptionNames), typeof(GameAction),
+                typeof(Il2CppSystem.Action<UnityEngine.UI.Button, int>), typeof(PortOptions) })
+            ?? throw new MissingMethodException(nameof(ListSelectionPopupUI), nameof(ListSelectionPopupUI.Show));
+        // 原生符号 MapUI.<InitPortsUI>b__0 是港口图标注册的左键处理器。
+        // 互操作程序集以 _InitPortsUI_b__0 暴露它。升级游戏后应重新核对该编译生成的方法。
+        var click = AccessTools.DeclaredMethod(typeof(MapUI.__c__DisplayClass65_0), "_InitPortsUI_b__0",
+            new[] { typeof(PointerEventData) })
+            ?? throw new MissingMethodException(nameof(MapUI), "<InitPortsUI>b__0");
+        var worldClick = AccessTools.DeclaredMethod(typeof(CampaignMap), nameof(CampaignMap.OnClickDetected),
+            new[] { typeof(Vector3) })
+            ?? throw new MissingMethodException(nameof(CampaignMap), nameof(CampaignMap.OnClickDetected));
+
+        // 原版 Show 完成后才有可交互的选项行。地图点击则需在原版打开港口详情或派令前决定是否消费。
+        harmony.Patch(show, postfix: new HarmonyMethod(typeof(PortSelectionPatches), nameof(AfterShow)));
+        harmony.Patch(click, prefix: new HarmonyMethod(typeof(PortSelectionPatches), nameof(BeforePortClick)));
+        harmony.Patch(worldClick, prefix: new HarmonyMethod(typeof(PortSelectionPatches), nameof(BeforeWorldClick)));
+    }
+
+    // __2 是 Show 的 optionSelected，__4 是港口选项映射。按参数位置绑定可避开生成程序集中的参数名变化。
+    private static void AfterShow(ListSelectionPopupUI __instance, GameAction __2, PortOptions __4)
+    {
+        var mod = Mod.Instance;
+        if (mod == null)
+            return;
+
+        try
+        {
+            var fleet = G.ui?.FleetWindow;
+            // 只有舰队页使用的这个弹窗实例可以发起选港。操作类型还需由原版回调验证。
+            if (fleet == null || !fleet || fleet.SelectionWindow != __instance)
+                return;
+
+            var request = __2 == null || __4 == null ? null : FleetPortRequest.Capture(fleet, __instance, __2);
+            if (request != null)
+                mod.Probe($"Popup {request.Operation}: {request.CandidatePorts.Count} port(s), {request.ShipCount} affected ship(s), {request.SelectedShips.Length} selected row(s).");
+            mod.Picker.ObservePopup(__instance, request);
+        }
+        catch (Exception error)
+        {
+            mod.Picker.Discard();
+            mod.LoggerInstance.Warning($"Fleet port popup hook failed: {error}");
+        }
+    }
+
+    private static bool BeforePortClick(MapUI.__c__DisplayClass65_0 __instance, PointerEventData __0)
+    {
+        var mod = Mod.Instance;
+        if (mod == null || __0 == null)
+            return true;
+
+        var picking = false;
+        try
+        {
+            if (__0.button != PointerEventData.InputButton.Left)
+                return true;
+
+            picking = mod.Picker.IsPickingOnMap;
+            if (!picking && (_loggedMapClick || !mod.ProbeLogs))
+                return true;
+
+            var icon = __instance.port;
+            // 地图元素的 Id 是港口 ID。例如蓬塔德尔加达是 ponta_delgada，ProvinceId 是 azores。
+            // 省份 ID 只进诊断日志。候选匹配和派令都使用港口 ID。
+            var element = icon ? icon.GetComponentInParent<CampaignMapElement>() : null;
+            var portId = element ? element!.Id : null;
+            var provinceId = icon ? icon.ProvinceId : null;
+            if (!_loggedMapClick && mod.ProbeLogs && !string.IsNullOrEmpty(provinceId))
+            {
+                _loggedMapClick = true;
+                mod.Probe($"Native map icon clicked: port {portId ?? "<unknown>"}, province {provinceId}.");
+            }
+
+            return !mod.Picker.ConsumePortClick(portId, provinceId, __0.dragging);
+        }
+        catch (Exception error)
+        {
+            mod.Picker.Discard();
+            mod.LoggerInstance.Warning($"Fleet map port hook failed: {error}");
+            // 选港中已捕获的点击即使出错也应被消费，避免同一次输入随后触发原版操作。
+            return !picking;
+        }
+    }
+
+    // 战役地图还有独立的世界坐标派令入口。只在选港会话占用地图时阻断它，镜头控制走原有路径。
+    private static bool BeforeWorldClick() => Mod.Instance?.Picker.IsPickingOnMap != true;
+}
