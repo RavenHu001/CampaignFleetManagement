@@ -36,8 +36,8 @@ internal sealed class FleetRoster
 
     internal void Restore(StandingFleet[] saved)
     {
-        // 先完整检查后替换，防止损坏的 JSON 前半段把舰艇编进两支队。空编制和主动撤职形成的
-        // 空缺都有实际含义，读档时不能丢弃空队，也不能擅自给它指定新旗舰。
+        // 先完整检查后替换，防止损坏的 JSON 前半段把舰艇编进两支队。保留空舰队；旧档的旗舰空缺
+        // 要等舰艇目录恢复后再按吨位补任。
         var fleetIds = new HashSet<string>();
         var vesselIds = new HashSet<string>();
         foreach (var fleet in saved)
@@ -55,17 +55,35 @@ internal sealed class FleetRoster
     private static bool ValidId(string? id) =>
         Guid.TryParseExact(id, "D", out var parsed) && parsed != Guid.Empty && parsed.ToString("D") == id;
 
-    internal StandingFleet Create(string name, IReadOnlyList<string> ids, VesselCatalog catalog)
+    private StandingFleet PrepareFleet(IReadOnlyList<string> ids, VesselCatalog catalog, string? sourceId)
     {
         var vessels = Resolve(ids, catalog);
-        if (vessels.Any(vessel => OwnerOf(vessel.Id) != null))
-            throw new InvalidOperationException("所选舰艇的归属已改变，请重新选择未编组舰艇。");
-        var fleet = new StandingFleet
-        {
-            Id = Guid.NewGuid().ToString("D"), Name = RequireName(name), IsSubmarine = vessels[0].IsSubmarine
-        };
+        if (vessels.Any(vessel => OwnerOf(vessel.Id) != sourceId))
+            throw new InvalidOperationException("所选舰艇的归属已改变，请重新选择。");
+        var fleet = new StandingFleet { IsSubmarine = vessels[0].IsSubmarine };
         CheckComposition(fleet, vessels, catalog);
         fleet.Members.AddRange(vessels.Select(vessel => vessel.Id));
+        return fleet;
+    }
+
+    internal string? CheckCreate(IReadOnlyList<string> ids, VesselCatalog catalog, string? sourceId)
+    {
+        try { PrepareFleet(ids, catalog, sourceId); return null; }
+        catch (InvalidOperationException error) { return error.Message; }
+    }
+
+    internal StandingFleet Create(string name, IReadOnlyList<string> ids, VesselCatalog catalog, string? sourceId = null)
+    {
+        // 先核对整批舰艇的当前归属、舰种、科技上限和名称。预览及取消都不改动原队。
+        var fleet = PrepareFleet(ids, catalog, sourceId);
+        fleet.Name = RequireName(name);
+        fleet.Id = Guid.NewGuid().ToString("D");
+        if (sourceId != null)
+        {
+            var source = RequireFleet(sourceId);
+            source.Members.RemoveAll(fleet.Members.Contains);
+            UpdateOfficers(source, catalog, catalog.Vessels, null);
+        }
         // 建队按加入顺序授旗。现任离队后才使用吨位优先的接替规则。
         fleet.Flagship = fleet.Members[0];
         _fleets.Add(fleet);
@@ -151,7 +169,8 @@ internal sealed class FleetRoster
         bool changed = false;
         foreach (var fleet in _fleets)
         {
-            if (fleet.Members.RemoveAll(id => !catalog.Vessels.ContainsKey(id)) == 0)
+            if (fleet.Members.RemoveAll(id => !catalog.Vessels.ContainsKey(id)) == 0
+                && (fleet.Flagship != null || fleet.Members.Count == 0))
                 continue;
             changed = true;
             UpdateOfficers(fleet, catalog, previous, notices);
@@ -160,27 +179,29 @@ internal sealed class FleetRoster
     }
 
     private static void UpdateOfficers(StandingFleet fleet, VesselCatalog catalog,
-        IReadOnlyDictionary<string, FleetVessel>? previous, List<string> notices)
+        IReadOnlyDictionary<string, FleetVessel>? previous, List<string>? notices)
     {
-        if (fleet.Flagship == null || fleet.Members.Contains(fleet.Flagship))
+        if (fleet.Flagship != null && fleet.Members.Contains(fleet.Flagship))
             return;
         var title = fleet.IsSubmarine ? "指挥艇" : "旗舰";
-        var outgoing = previous != null && previous.TryGetValue(fleet.Flagship, out var former) ? former.Name : title;
+        var outgoing = fleet.Flagship != null && previous != null && previous.TryGetValue(fleet.Flagship, out var former) ? former.Name : title;
+        bool fillingVacancy = fleet.Flagship == null;
         var successor = LargestMember(fleet, catalog);
         fleet.Flagship = successor;
-        notices.Add(successor == null ? $"「{fleet.Name}」的{outgoing}离队，{title}空缺。"
+        if (fillingVacancy) return; // 旧档中主动撤职留下的空缺，在目录恢复后补任。
+        notices?.Add(successor == null ? $"「{fleet.Name}」的{outgoing}离队，{title}空缺。"
             : $"「{fleet.Name}」的{outgoing}离队，由 {catalog.Vessels[successor].Name} 接任{title}。");
     }
 
-    // 同吨位时保留入队次序。玩家手动指定或撤下的旗舰在读档时保持原状。
+    // 优先从可行动成员中按吨位选任；全队都在维修等状态时，仍由吨位最大的成员接任。
     private static string? LargestMember(StandingFleet fleet, VesselCatalog catalog) =>
-        fleet.Members.Where(id => catalog.Vessels[id].Available)
-            .OrderByDescending(id => catalog.Vessels[id].Tonnage).FirstOrDefault();
+        fleet.Members.OrderByDescending(id => catalog.Vessels[id].Available)
+            .ThenByDescending(id => catalog.Vessels[id].Tonnage).FirstOrDefault();
 
-    internal void SetFlagship(string fleetId, string? vesselId)
+    internal void SetFlagship(string fleetId, string vesselId)
     {
         var fleet = RequireFleet(fleetId);
-        if (vesselId != null && !fleet.Members.Contains(vesselId))
+        if (!fleet.Members.Contains(vesselId))
             throw new InvalidOperationException("该舰已不在本舰队。");
         fleet.Flagship = vesselId;
     }

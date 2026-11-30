@@ -106,7 +106,17 @@ internal sealed partial class FleetPanel
             }
             else if (_dragging)
             {
-                if (hit?.Kind == Area.Card && _payload != null)
+                if (hit?.Kind == Area.CreateFleet && _payload != null)
+                {
+                    if (_dropValid)
+                    {
+                        _checked.Clear();
+                        _checked.AddRange(_payload);
+                        OpenCreateEditor();
+                    }
+                    else _controller.Report(_hint);
+                }
+                else if (hit?.Kind == Area.Card && _payload != null)
                 {
                     if (_dropValid) _controller.Transfer(_payload, hit.Id);
                     else _controller.Report(_hint);
@@ -223,13 +233,19 @@ internal sealed partial class FleetPanel
             _dragging = true;
             _lastClick = null;
         }
-        var target = hit?.Kind == Area.Card ? hit.Id ?? "" : null;
+        var target = hit?.Kind == Area.CreateFleet ? "+" : hit?.Kind == Area.Card ? hit.Id ?? "" : null;
         if (_dragRevision != _revision || _hoverTarget != target || _hint.Length == 0)
         {
             _dragRevision = _revision;
             _hoverTarget = target;
             _dropValid = false;
-            if (target == null) _hint = "拖至舰队或未编组 · 在空白处松手取消";
+            if (target == null) _hint = "拖至舰队、未编组或 + · 空白处松手取消";
+            else if (hit?.Kind == Area.CreateFleet)
+            {
+                var reason = _controller.CheckCreate(_payload!, _fleet);
+                _dropValid = reason == null;
+                _hint = reason ?? "松手打开建队清单";
+            }
             else
             {
                 var fleet = target == "" ? null : _controller.Fleets.FirstOrDefault(f => f.Id == target);
@@ -275,7 +291,6 @@ internal sealed partial class FleetPanel
         var items = new List<ContextItem>();
         if (hit.Id == null || !_controller.Catalog.Vessels.TryGetValue(hit.Id, out var ship)) return;
         _focus = ship.Id;
-        items.Add(new ContextItem("定位到此舰", () => _controller.Locate(ship.Id)));
         items.Add(new ContextItem("重命名舰船…", () => BeginShipRename(ship)));
         // 单舰命令绑定右击的舰；批量命令只在右击已勾选成员时沿用这次勾选。
         var targets = _checked.Contains(ship.Id) ? _checked.ToArray() : new[] { ship.Id };
@@ -283,9 +298,8 @@ internal sealed partial class FleetPanel
         if (fleet != null)
         {
             var role = fleet.IsSubmarine ? "指挥艇" : "旗舰";
-            bool primary = fleet.Flagship == ship.Id;
-            items.Add(new ContextItem((primary ? "撤下" : "设为") + role,
-                () => _controller.SetFlagship(fleet.Id, primary ? null : ship.Id)));
+            if (fleet.Flagship != ship.Id)
+                items.Add(new ContextItem("设为" + role, () => _controller.SetFlagship(fleet.Id, ship.Id)));
             items.Add(new ContextItem($"移出舰队（{targets.Length} 艘）", () => _controller.Transfer(targets, null)));
         }
         else

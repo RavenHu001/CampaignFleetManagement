@@ -94,8 +94,9 @@ internal sealed partial class FleetPanel
         int h = fleets.Count > VisibleCards ? 74 : 85;
         var add = new Rect(428, y, 50, h);
         ui.Draw(add, Line);
-        ui.Draw(Inset(add, 1), Raised, "+", 32, true, ink: Accent);
-        _hits.Add(new Hit(add, Area.Control, null, BeginCreate));
+        var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning) : Raised;
+        ui.Draw(Inset(add, 1), addFill, "+", 32, true, ink: Accent);
+        _hits.Add(new Hit(add, Area.CreateFleet, null, BeginCreate));
         for (int i = 0; i < VisibleCards && _cardOffset + i < fleets.Count; i++)
         {
             var f = fleets[_cardOffset + i];
@@ -213,8 +214,8 @@ internal sealed partial class FleetPanel
                 Control(new Rect(39, 422, 147, 34), "重命名", () => BeginRename(fleet));
                 Control(new Rect(192, 422, 163, 34), "解散舰队…", () => _editor = Editor.Disband, caution: true);
                 var target = RoleTarget;
-                if (target != null) RoleControls(fleet, target, new Rect(39, 461, 316, 31));
-                else ui.Draw(new Rect(39, 462, 316, 30), Panel, "在名册点选一艘成员舰可指定职务。", 14);
+                if (target != null && target != fleet.Flagship) RoleControls(fleet, target, new Rect(39, 461, 316, 31));
+                else if (target == null) ui.Draw(new Rect(39, 462, 316, 30), Panel, "在名册点选一艘成员舰可指定职务。", 14);
             }
         }
     }
@@ -277,8 +278,8 @@ internal sealed partial class FleetPanel
     private void RoleControls(StandingFleet fleet, string target, Rect primary)
     {
         string role = fleet.IsSubmarine ? "指挥艇" : "旗舰";
-        Control(primary, fleet.Flagship == target ? "撤下" + role : "设为" + role,
-            () => _controller.SetFlagship(fleet.Id, fleet.Flagship == target ? null : target));
+        Control(primary, "设为" + role,
+            () => _controller.SetFlagship(fleet.Id, target));
     }
 
     private void DrawCreation()

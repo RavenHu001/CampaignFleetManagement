@@ -201,12 +201,14 @@ internal sealed class StandingFleetController
         }
     }
 
-    internal bool Create(string name, IReadOnlyList<string> ids, out string fleetId)
+    internal string? CheckCreate(IReadOnlyList<string> ids, string? sourceId) => _roster.CheckCreate(ids, Catalog, sourceId);
+
+    internal bool Create(string name, IReadOnlyList<string> ids, out string fleetId, string? sourceId = null)
     {
         string created = "";
         var changed = Change(() =>
         {
-            var fleet = _roster.Create(name, ids, Catalog);
+            var fleet = _roster.Create(name, ids, Catalog, sourceId);
             created = fleet.Id;
             return $"已建立「{fleet.Name}」，共 {fleet.Members.Count} 艘。";
         });
@@ -226,7 +228,7 @@ internal sealed class StandingFleetController
     internal bool Disband(string fleetId) =>
         Change(() => { _roster.Disband(fleetId); return "舰队已解散，原成员已归入未编组。"; });
 
-    internal bool SetFlagship(string fleetId, string? vesselId) =>
+    internal bool SetFlagship(string fleetId, string vesselId) =>
         Change(() => { _roster.SetFlagship(fleetId, vesselId); return "舰队职务已更新。"; });
 
     private VesselEntity RequireVessel(string id) => Catalog.Resolve(id)

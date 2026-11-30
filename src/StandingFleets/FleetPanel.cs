@@ -27,7 +27,7 @@ internal sealed partial class FleetPanel
     private readonly List<Hit> _hits = new();
     private Editor _editor;
     private enum Editor { None, Create, Manage, Rename, Disband, RenameShip, ScrapShip }
-    private enum Area { Control, Card, Row, Scroll }
+    private enum Area { Control, Card, Row, Scroll, CreateFleet }
     private sealed record Hit(Rect Bounds, Area Kind, string? Id, Action? Click, ScrollTrack? Track = null);
 
     internal FleetPanel(StandingFleetController controller) => _controller = controller;
@@ -152,6 +152,11 @@ internal sealed partial class FleetPanel
     {
         CloseTypeMenu();
         if (_fleet != null || !_expanded) Select(null);
+        OpenCreateEditor();
+    }
+
+    private void OpenCreateEditor()
+    {
         _expanded = true;
         _editor = Editor.Create;
         _chosenOffset = 0;
@@ -161,7 +166,7 @@ internal sealed partial class FleetPanel
 
     private void CreateFleet()
     {
-        if (!_controller.Create(_surface!.Name.text.Trim(), _checked.ToArray(), out var id)) return;
+        if (!_controller.Create(_surface!.Name.text.Trim(), _checked.ToArray(), out var id, _fleet)) return;
         Select(id);
         var index = _controller.Fleets.ToList().FindIndex(f => f.Id == id);
         _cardOffset = Math.Max(0, index - VisibleCards + 1);
