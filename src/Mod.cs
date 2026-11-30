@@ -13,11 +13,13 @@ public sealed class Mod : MelonMod
     internal static Mod? Instance { get; private set; }
     internal MapPortPicker Picker { get; private set; } = null!;
     internal FleetViewport FleetRows { get; private set; } = null!;
+    internal FleetRefreshProbe? RefreshProbe { get; private set; }
     internal bool CanRetainFleetMap { get; private set; }
     private MelonPreferences_Entry<bool>? _probeLogs;
     private MelonPreferences_Entry<bool>? _probeOnly;
     private HarmonyLib.Harmony? _cameraHarmony;
     private HarmonyLib.Harmony? _viewportHarmony;
+    private HarmonyLib.Harmony? _refreshProbeHarmony;
     private bool _installed;
 
     internal bool ProbeLogs => _probeLogs?.Value == true;
@@ -76,6 +78,25 @@ public sealed class Mod : MelonMod
             fleetHarmony.UnpatchSelf();
             LoggerInstance.Warning($"Fleet viewport unavailable: {error}");
         }
+
+        // 启动时从隔离测试进程启用。普通运行既不分配探针状态，也不注册这些补丁。
+        if (Environment.GetEnvironmentVariable("CFM_FLEET_CACHE_PROBE") == "1")
+        {
+            var probeHarmony = new HarmonyLib.Harmony(HarmonyInstance.Id + ".FleetRefreshProbe");
+            try
+            {
+                RefreshProbe = new FleetRefreshProbe(this);
+                FleetRefreshProbePatches.Install(probeHarmony);
+                _refreshProbeHarmony = probeHarmony;
+                LoggerInstance.Msg("Fleet cache probe installed (observation only).");
+            }
+            catch (Exception error)
+            {
+                RefreshProbe = null;
+                probeHarmony.UnpatchSelf();
+                LoggerInstance.Warning($"Fleet cache probe unavailable: {error}");
+            }
+        }
     }
 
     public override void OnUpdate()
@@ -110,6 +131,7 @@ public sealed class Mod : MelonMod
         FleetRows?.Reset();
         _cameraHarmony?.UnpatchSelf();
         _viewportHarmony?.UnpatchSelf();
+        _refreshProbeHarmony?.UnpatchSelf();
     }
 
     internal void Probe(string message)
