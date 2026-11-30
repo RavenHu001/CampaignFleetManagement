@@ -10,7 +10,7 @@ internal sealed record FleetDestination(float X, float Y, float Z, string? PortI
 internal sealed record FleetVoyage(FleetDestination Destination, bool WholeFleet);
 
 // 待令按舰艇编号随战役保存，未编组舰也可以持有。记录仅包含不可变值。
-internal sealed record DeferredMove(FleetDestination Destination, string? FleetId, bool WholeFleet, string Reason, bool NeedsNewOrder = false);
+internal sealed record DeferredMove(FleetDestination Destination, string? FleetId, bool WholeFleet, string Reason, bool NeedsNewOrder = false, bool RepairReturn = false);
 internal sealed record FleetSnapshot(StandingFleet[] Fleets, Dictionary<string, DeferredMove> Orders)
 {
     internal static FleetSnapshot Empty() => new(Array.Empty<StandingFleet>(), new());
@@ -24,6 +24,7 @@ internal sealed class StandingFleet
     public bool IsSubmarine { get; set; }
     public List<string> Members { get; set; } = new();
     public string? Flagship { get; set; }
+    public bool ReturnAfterRepair { get; set; } = true;
     public FleetDestination? ReturnTarget { get; set; }
     // 每舰最后接受的舰队栏航令。原版特遣舰队合并后 GUID 会变化，故以成员 GUID 为键。
     public Dictionary<string, FleetVoyage> Voyages { get; set; } = new();
@@ -32,7 +33,7 @@ internal sealed class StandingFleet
     internal StandingFleet Copy() => new()
     {
         Id = Id, Name = Name, IsSubmarine = IsSubmarine,
-        Members = new List<string>(Members), Flagship = Flagship, ReturnTarget = ReturnTarget,
+        Members = new List<string>(Members), Flagship = Flagship, ReturnAfterRepair = ReturnAfterRepair, ReturnTarget = ReturnTarget,
         Voyages = new(Voyages)
     };
 }

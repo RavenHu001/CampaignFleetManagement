@@ -127,7 +127,7 @@ internal static class FleetSidecar
         foreach (var (id, order) in envelope.Orders)
             if (!Guid.TryParse(id, out _) || order?.Destination is not { } target
                 || !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !float.IsFinite(target.Z)
-                || string.IsNullOrWhiteSpace(order.Reason) || (order.WholeFleet && string.IsNullOrWhiteSpace(order.FleetId)))
+                || string.IsNullOrWhiteSpace(order.Reason) || ((order.WholeFleet || order.RepairReturn) && string.IsNullOrWhiteSpace(order.FleetId)))
                 throw new InvalidDataException("舰队文件中存在无效的待执行命令。");
 
         // 舰艇存在性要等游戏建好现役舰表才可判断，重复归属和旗舰等编制规则也由

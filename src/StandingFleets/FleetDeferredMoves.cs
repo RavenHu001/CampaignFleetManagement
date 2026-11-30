@@ -10,6 +10,22 @@ internal sealed partial class StandingFleetController
     private Dictionary<string, DeferredMove> _orders = new();
     internal DeferredMove? OrderFor(string id) => _orders.GetValueOrDefault(id);
 
+    internal bool ToggleRepairReturn(string fleetId) => Change(() =>
+    {
+        var fleet = _roster.Find(fleetId) ?? throw new InvalidOperationException("舰队已解散。");
+        fleet.ReturnAfterRepair = !fleet.ReturnAfterRepair;
+        if (!fleet.ReturnAfterRepair)
+            foreach (var (id, order) in _orders.ToArray())
+                if (order.RepairReturn && order.FleetId == fleetId) CancelRepairOrder(id);
+        return fleet.ReturnAfterRepair ? "已开启修后自动归队。" : "已关闭修后自动归队。";
+    });
+
+    private void CancelRepairOrder(string id)
+    {
+        _orders.Remove(id);
+        Revision++;
+    }
+
     internal bool CancelOrder(string id) => Change(() =>
         _orders.Remove(id) ? "已撤销该舰待令。" : "该舰已没有待令。");
 
@@ -18,14 +34,14 @@ internal sealed partial class StandingFleetController
         var fleet = _roster.Find(fleetId) ?? throw new InvalidOperationException("舰队已解散。");
         fleet.ReturnTarget = null;
         foreach (var (id, order) in _orders.ToArray())
-            if (order.WholeFleet && order.FleetId == fleetId) _orders.Remove(id);
+            if ((order.WholeFleet || order.RepairReturn) && order.FleetId == fleetId) _orders.Remove(id);
         return "已撤销整队目标及其待令。";
     });
 
     private void RemoveDepartedOrders()
     {
         foreach (var (id, order) in _orders.ToArray())
-            if (!Catalog.Vessels.ContainsKey(id) || (order.WholeFleet && OwnerOf(id) != order.FleetId))
+            if (!Catalog.Vessels.ContainsKey(id) || ((order.WholeFleet || order.RepairReturn) && OwnerOf(id) != order.FleetId))
             {
                 _orders.Remove(id);
                 Revision++;
@@ -46,8 +62,20 @@ internal sealed partial class StandingFleetController
     {
         if (_orders.Count == 0 || !CampaignMap.Instance || !CampaignMap.CanMoveShips(G.ui.GetPlayer())) return;
         RemoveDepartedOrders();
+        // 修后归队只引用当前舰队目标。失效或转隶的命令不得被新舰队继承。
+        foreach (var (id, order) in _orders.Where(e => e.Value.RepairReturn).ToArray())
+        {
+            var fleet = _roster.Find(order.FleetId!);
+            if (fleet?.ReturnAfterRepair != true || fleet.ReturnTarget == null)
+                CancelRepairOrder(id);
+            else if (order.Destination != fleet.ReturnTarget)
+            {
+                _orders[id] = order with { Destination = fleet.ReturnTarget, NeedsNewOrder = false };
+                Revision++;
+            }
+        }
         var batches = _orders.Where(entry => !entry.Value.NeedsNewOrder)
-            .GroupBy(entry => (Fleet: OwnerOf(entry.Key), entry.Value.Destination, entry.Value.WholeFleet)).ToArray();
+            .GroupBy(entry => (Fleet: OwnerOf(entry.Key), entry.Value.Destination, FleetDirected: entry.Value.WholeFleet || entry.Value.RepairReturn)).ToArray();
         foreach (var batch in batches)
         {
             var (fleetId, destination, whole) = batch.Key;

@@ -91,8 +91,17 @@ internal sealed partial class StandingFleetController
                 wait = "等待编队任务结束";
             else if (vessel.status is not (VesselEntity.Status.Normal or VesselEntity.Status.InSea))
                 wait = vessel.status == VesselEntity.Status.Mothballed ? "待启用" : Ui.VesselStatusToString(vessel, true);
-            else if (group == null && (!port || vessel.IsSailing))
+            else if (group == null && !port)
+            {
+                // 原版刚解除维修或战斗锁定时，编队和港口引用可能稍晚才就绪。
+                // 对已有待令继续等待，下一次检查从实际位置规划。
+                if (automatic) wait = "等待出发位置就绪";
+                else reason = "无可用出发点";
+            }
+            else if (group == null && vessel.IsSailing && !_orders.ContainsKey(member))
                 reason = "无可用出发点";
+            // 战损调回港口的舰船可保留旧 SailingTo 海区。已恢复行动、确实在港且有待令时，
+            // 以原版当前 PortLocation 为出发点，不把旧海区当作正在海上航行的特遣舰队。
 
             if (wait != null && Catalog.Vessels[member].IsSubmarine && !target && BeyondSubRange(port ?? group?.OriginPort, end, vessel.Range()))
                 reason = "超出潜艇航程";
@@ -271,7 +280,12 @@ internal sealed partial class StandingFleetController
         var accepted = ExecuteRoutes(current, routes, out var errors);
         foreach (var batch in current.Batches.Where(b => b.Action == MovementAction.Wait))
             foreach (var member in batch.Members)
+            {
                 _orders[member] = new(destination, fleetId, wholeFleet, batch.Reason!);
+                // 玩家也可以在送修后才显式改令，此时原版旧队标记可能还在。
+                if (Catalog.Resolve(member) is { isRepairing: true } ship)
+                    ship.ReturnAfterRepairToGroup = Il2CppSystem.Guid.Empty;
+            }
         RecordExecution(fleet, destination, wholeFleet, accepted);
         if (wholeFleet && accepted.Count + current.Waiting > 0) fleet!.ReturnTarget = destination;
         _nextRefresh = 0;

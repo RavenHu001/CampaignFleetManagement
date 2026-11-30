@@ -159,6 +159,13 @@ internal sealed partial class StandingFleetController
         Notice = message;
         Revision++;
         Reconcile();
+        // 战斗后直接载入战役时，战损回调可能早于名册绑定。此时用原版随档的
+        // 返修标记补登记；普通在港维修没有该标记，不会被归队逻辑接管。
+        foreach (var fleet in Fleets)
+            foreach (var id in fleet.Members)
+                if (Catalog.Resolve(id) is { isRepairing: true } vessel
+                    && !vessel.ReturnAfterRepairToGroup.Equals(Il2CppSystem.Guid.Empty))
+                    ObserveRepairMarker(vessel);
     }
 
     private void Refresh(Player player)
