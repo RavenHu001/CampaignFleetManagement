@@ -22,7 +22,7 @@ v0.1.5 基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoad
 
 ### 开发版常备舰队
 
-开发分支 `codex/standing-fleets` 的 `0.2.0-alpha.17` 已实现常备舰队管理首版，支持大地图名册、整队与所选舰调遣、随战役保存的待令和修后自动归队。单击舰队卡查看成员，双击定位旗舰，拖动卡片可排序。将一艘或多艘舰艇拖到「+」，核对成员和队名后确认建队；拖到已有舰队卡则调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。舰队更名和解散从左侧「管理」进入。[舰队栏操作说明](docs/standing-fleets/fleet-dispatch-plan.md#大地图布局与选择)
+开发分支 `codex/standing-fleets` 的 `0.2.0-alpha.17` 已实现常备舰队管理首版，支持大地图名册、整队与所选舰调遣、随战役保存的待令和修后自动归队。单击舰队卡查看成员，双击定位旗舰，拖动卡片可排序。将一艘或多艘舰艇拖到「+」，核对成员和队名后确认建队；拖到已有舰队卡则调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。舰队更名和解散从左侧「管理」进入。[舰队栏操作说明](docs/implemented/fleet-dispatch-plan.md#大地图布局与选择)
 
 ### 舰队编制的保存与备份
 
@@ -52,11 +52,11 @@ dotnet build -c Release
 | [src/StandingFleets/](src/StandingFleets/) | 常备舰队编制、战役接入及存读档。界面与输入归入 [UI](src/StandingFleets/UI/)，移动、待令及修后归队归入 [Dispatch](src/StandingFleets/Dispatch/)。 |
 | [src/Viewport/](src/Viewport/) | 舰队页和潜艇页的可见行优化。 |
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
-| [docs/](docs/) | 开发总览、性能记录与本地验证索引。[常备舰队专题](docs/standing-fleets/)集中保存调度规划与后续扩展。 |
+| [docs/](docs/) | 开发总览、性能记录与本地验证索引。[已实现功能与验收记录](docs/implemented/)和[未实现的扩展规划](docs/planned/)分目录保存。 |
 | [release/](release/) | 按版本存放安装包。v0.1.5 的独立 DLL 和使用说明与该版 ZIP 放在同一目录。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
-[开发方案](docs/development-draft.md) · [性能记录与本地验证索引](docs/fleet-page-performance.md)
+[开发方案](docs/implemented/development-draft.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)
