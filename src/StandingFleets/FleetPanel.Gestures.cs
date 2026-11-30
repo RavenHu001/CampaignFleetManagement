@@ -53,7 +53,7 @@ internal sealed partial class FleetPanel
             _dirty = true;
         }
         _textWasFocused = EditingText;
-        if (rightDown) StartRightPress(p, hit);
+        if (rightDown) { _lastClick = null; StartRightPress(p, hit); }
         if (_rightCaptured && rightUp)
         {
             if (_rightOrigin != null && hit?.Kind == _rightOrigin.Kind && hit.Id == _rightOrigin.Id
@@ -130,6 +130,7 @@ internal sealed partial class FleetPanel
         var fleet = fleets.FirstOrDefault(f => f.Id == fleetId);
         if (fleet == null) { CancelIntention(); return; }
         if (!_sorting) _nextEdgeScroll = Time.unscaledTime + .45f;
+        _lastClick = null;
         _sorting = true;
         int slot = -1;
         int shown = Math.Min(VisibleCards, fleets.Count - _cardOffset);

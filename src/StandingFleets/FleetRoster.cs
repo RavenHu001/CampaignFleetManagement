@@ -66,7 +66,8 @@ internal sealed class FleetRoster
         };
         CheckComposition(fleet, vessels, catalog);
         fleet.Members.AddRange(vessels.Select(vessel => vessel.Id));
-        fleet.Flagship = LargestMember(fleet, catalog);
+        // 建队按加入顺序授旗。现任离队后才使用吨位优先的接替规则。
+        fleet.Flagship = fleet.Members[0];
         _fleets.Add(fleet);
         return fleet;
     }

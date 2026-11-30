@@ -8,10 +8,8 @@ namespace CampaignFleetManagement;
 
 internal sealed partial class FleetPanel
 {
-    // 底栏位于战报与下一回合按钮之间。信息和操作的显示高度分别计算；
-    // 当前没有命令时地图可继续接收原命令行区域的点击。
+    // 底栏位于战报与下一回合按钮之间。信息行上方留给地图接收点击。
     private static readonly Rect Dock = new(418, 963, 1142, 108);
-    private static readonly Rect CommandStrip = new(418, 871, 1142, 47);
     private static readonly Rect ManageButton = new(305, 338, 69, 31);
     private static readonly Rect SearchField = new(23, 376, 189, 28);
     private static readonly Rect RenameField = new(37, 445, 325, 34);
@@ -20,16 +18,13 @@ internal sealed partial class FleetPanel
     private static readonly Rect Creation = new(386, 332, 317, 418);
     private const int VisibleRows = 4, VisibleCards = 4;
 
-    private bool HasCommandStrip => _editor == Editor.None &&
-        (_fleet == null || RoleTarget != null || _checked.Count > 0);
-
     private static readonly Rect InfoStrip = new(418, 922, 1142, 37);
     private bool HasManagementMenu => _editor is Editor.Manage or Editor.Rename or Editor.Disband
         or Editor.RenameShip or Editor.ScrapShip;
     private Rect ManagementBounds => new(28, 411, 341, _editor is Editor.Rename or Editor.RenameShip ? 122 : 93);
 
     private bool InsideLayout(Vector2 p) => Dock.Contains(p) || (_expanded &&
-        (Roster.Contains(p) || InfoStrip.Contains(p) || (HasCommandStrip && CommandStrip.Contains(p))
+        (Roster.Contains(p) || InfoStrip.Contains(p)
         || (_editor == Editor.Create && Creation.Contains(p))));
 
     private static readonly Color Raised = new(.175f, .247f, .276f);
@@ -331,28 +326,6 @@ internal sealed partial class FleetPanel
             ui.Draw(new Rect(info.x + 562, info.y + 3, info.width - 570, 30), Panel, message, 15,
                 ink: _dragging ? Accent : Ink);
         }
-
-        if (!HasCommandStrip) return;
-        var commands = CommandStrip;
-        ui.Draw(commands, Panel);
-        ui.Draw(new Rect(commands.x + 7, commands.y + 6, 80, 35), Panel, "可用命令", 14, true, ink: Muted);
-        int x = (int)commands.x + 95;
-        float y = commands.y + 6;
-        if (fleet == null)
-        {
-            Control(new Rect(x, y, 147, 35), "以所选舰建队", BeginCreate);
-            return;
-        }
-        var subject = RoleTarget;
-        if (subject != null)
-        {
-            Control(new Rect(x, y, 122, 35), "定位舰艇", () => _controller.Locate(subject));
-            x += 129;
-            RoleControls(fleet, subject, new Rect(x, y, 132, 35));
-            x += 139;
-        }
-        if (_checked.Count > 0)
-            Control(new Rect(x, y, 131, 35), "移出所选舰", () => _controller.Transfer(_checked.ToArray(), null));
     }
 
     private string SelectedCapacity()

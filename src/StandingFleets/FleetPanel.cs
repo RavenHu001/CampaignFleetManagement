@@ -19,6 +19,7 @@ internal sealed partial class FleetPanel
     private bool _visible, _expanded, _dirty = true, _captured, _dragging;
     private int _revision = -1, _rowOffset, _cardOffset, _chosenOffset, _releaseFrame = -1;
     private string _search = "", _notice = "", _hint = "";
+    private Area _lastClickKind;
     private float _lastClickTime;
     private Vector2 _press;
     private Hit? _pressed;
@@ -43,6 +44,7 @@ internal sealed partial class FleetPanel
         {
             _surface?.Dispose();
             _surface = new FleetPanelSurface();
+            _lastClick = null;
             _visible = false; // 游戏重建 HUD 时，新画布在构造中保持隐藏，下面统一激活。
             _dirty = true;
         }
@@ -109,6 +111,7 @@ internal sealed partial class FleetPanel
         _rightCaptured = false;
         if (EditingText) EndTextInput();
         _textWasFocused = false;
+        _lastClick = null;
         _visible = false;
         _surface?.SetVisible(false);
     }
@@ -174,21 +177,31 @@ internal sealed partial class FleetPanel
 
     private void Click(Hit hit)
     {
+        // 卡片会在第一次单击时重建名册，按类型与持久 ID 识别第二击。
+        bool repeat = _lastClick == hit.Id && _lastClickKind == hit.Kind && Time.unscaledTime - _lastClickTime <= .4f;
+        _lastClick = null;
         if (hit.Kind == Area.Row && hit.Id != null)
         {
             bool range = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool toggle = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             SelectRow(hit.Id, range, toggle);
-            float now = Time.unscaledTime;
-            if (range || toggle) _lastClick = null;
-            else if (_lastClick == hit.Id && now - _lastClickTime <= .4f)
-            {
-                _controller.Locate(hit.Id);
-                _lastClick = null;
-            }
-            else { _lastClick = hit.Id; _lastClickTime = now; }
+            if (range || toggle) return;
+            if (repeat) { _controller.Locate(hit.Id); return; }
         }
-        else { _lastClick = null; hit.Click?.Invoke(); }
+        else if (hit.Kind == Area.Card && hit.Id != null)
+        {
+            if (repeat && CurrentFleet?.Id == hit.Id)
+            {
+                if (CurrentFleet.Flagship is { } flagship) _controller.Locate(flagship);
+                else _controller.Report("当前舰队没有可定位的旗舰。");
+                return;
+            }
+            hit.Click?.Invoke();
+        }
+        else { hit.Click?.Invoke(); return; }
+        _lastClick = hit.Id;
+        _lastClickKind = hit.Kind;
+        _lastClickTime = Time.unscaledTime;
     }
 
     private void SelectRow(string id, bool range, bool toggle)
