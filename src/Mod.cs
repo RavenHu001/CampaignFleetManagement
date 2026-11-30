@@ -1,7 +1,7 @@
 using System;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.1.3", "RavenHu001")]
+[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.1.4", "RavenHu001")]
 [assembly: MelonGame("Game Labs", "Ultimate Admiral Dreadnoughts")]
 // 由 OnInitializeMelon 统一注册补丁，以便入口绑定失败时撤回本 Mod 的整组补丁。
 [assembly: HarmonyDontPatchAll]
@@ -12,8 +12,12 @@ public sealed class Mod : MelonMod
 {
     internal static Mod? Instance { get; private set; }
     internal MapPortPicker Picker { get; private set; } = null!;
+    internal FleetViewport FleetRows { get; private set; } = null!;
+    internal bool CanRetainFleetMap { get; private set; }
     private MelonPreferences_Entry<bool>? _probeLogs;
     private MelonPreferences_Entry<bool>? _probeOnly;
+    private HarmonyLib.Harmony? _cameraHarmony;
+    private HarmonyLib.Harmony? _viewportHarmony;
     private bool _installed;
 
     internal bool ProbeLogs => _probeLogs?.Value == true;
@@ -25,12 +29,14 @@ public sealed class Mod : MelonMod
     {
         Instance = this;
         Picker = new MapPortPicker(this);
+        FleetRows = new FleetViewport(this);
         var preferences = MelonPreferences.CreateCategory("CampaignFleetManagement");
         _probeLogs = preferences.CreateEntry("ProbeLogs", true, description: "Log fleet port picker diagnostics.");
         _probeOnly = preferences.CreateEntry("ProbeOnly", false, description: "Run passive diagnostics without adding map selection.");
         try
         {
             PortSelectionPatches.Install(HarmonyInstance);
+            FleetPortCapacityPatches.Install(HarmonyInstance);
             _installed = true;
             LoggerInstance.Msg("Fleet port selection hooks installed.");
         }
@@ -39,6 +45,37 @@ public sealed class Mod : MelonMod
             // 安装可能在注册一部分入口后失败。撤回已注册的补丁，让原版菜单继续工作。
             HarmonyInstance.UnpatchSelf();
             LoggerInstance.Error($"Fleet port selection unavailable: {error}");
+        }
+
+        if (_installed)
+        {
+            // 镜头补丁绑定失败时，地图选港仍可切到真实 WorldMap。此时跳过保留舰队页的优化。
+            var cameraHarmony = new HarmonyLib.Harmony(HarmonyInstance.Id + ".FleetMapCamera");
+            try
+            {
+                FleetMapCameraPatches.Install(cameraHarmony);
+                _cameraHarmony = cameraHarmony;
+                CanRetainFleetMap = true;
+            }
+            catch (Exception error)
+            {
+                cameraHarmony.UnpatchSelf();
+                LoggerInstance.Warning($"Retained fleet map camera unavailable: {error}");
+            }
+        }
+
+        // 可见行补丁使用独立的 Harmony ID，绑定失败时保留地图选港。
+        var fleetHarmony = new HarmonyLib.Harmony(HarmonyInstance.Id + ".FleetViewport");
+        try
+        {
+            FleetViewportPatches.Install(fleetHarmony);
+            _viewportHarmony = fleetHarmony;
+            LoggerInstance.Msg("Fleet viewport hooks installed.");
+        }
+        catch (Exception error)
+        {
+            fleetHarmony.UnpatchSelf();
+            LoggerInstance.Warning($"Fleet viewport unavailable: {error}");
         }
     }
 
@@ -59,7 +96,22 @@ public sealed class Mod : MelonMod
         }
     }
 
-    public override void OnDeinitializeMelon() => Picker?.Discard();
+    public override void OnLateUpdate()
+    {
+        if (_viewportHarmony != null)
+            FleetRows.Update();
+    }
+
+    public override void OnDeinitializeMelon()
+    {
+        // 恢复 Unity 对象时可能同步触发原版回调。先解除这些钩子对本实例的访问，
+        // 再还原界面并撤回由独立 Harmony ID 安装的补丁。
+        Instance = null;
+        Picker?.Discard();
+        FleetRows?.Reset();
+        _cameraHarmony?.UnpatchSelf();
+        _viewportHarmony?.UnpatchSelf();
+    }
 
     internal void Probe(string message)
     {

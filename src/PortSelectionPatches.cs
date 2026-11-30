@@ -90,7 +90,16 @@ internal static class PortSelectionPatches
                 mod.Probe($"Native map icon clicked: port {portId ?? "<unknown>"}, province {provinceId}.");
             }
 
-            return !mod.Picker.ConsumePortClick(portId, provinceId, __0.dragging);
+            // 港旗本身可以没有 UGUI 拖动处理器。对选港中的鼠标松开也检查原版像素阈值，
+            // 避免在同一个较大的港旗上按下、移动再松开时误提交目的港。
+            if (!picking)
+                return true;
+
+            var events = EventSystem.current;
+            var dragThreshold = events ? Mathf.Max(1, events.pixelDragThreshold) : 5;
+            var dragged = __0.dragging
+                || (__0.position - __0.pressPosition).sqrMagnitude >= dragThreshold * dragThreshold;
+            return !mod.Picker.ConsumePortClick(portId, provinceId, dragged);
         }
         catch (Exception error)
         {

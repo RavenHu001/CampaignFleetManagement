@@ -56,6 +56,10 @@ internal sealed class MapPortPicker
         _session is { Phase: Phase.Map or Phase.Returning } session
         && GameManager.Instance?.CurrentStateUI == session.MapState;
 
+    // 保留视图时才需要桥接镜头查询。切到真实 WorldMap 的回退路径天然允许地图输入。
+    internal bool IsRetainedMapActive =>
+        _session is { KeepsFleetPage: true, Phase: Phase.Map } && IsPickingOnMap;
+
     internal void ObservePopup(ListSelectionPopupUI popup, FleetPortRequest? request)
     {
         // 重开原版弹窗会同步再次进入 Show Postfix。在此只接收与本次请求匹配的新弹窗。
@@ -214,7 +218,7 @@ internal sealed class MapPortPicker
             popup.Hide();
             var ui = G.ui;
             var fleet = ui.FleetWindow;
-            if (fleet)
+            if (fleet && _mod.CanRetainFleetMap)
             {
                 try
                 {
@@ -260,15 +264,23 @@ internal sealed class MapPortPicker
         session.Phase = Phase.Reopening;
         _reopened = null;
         Button? opener = session.Request.Operation == PortOperation.Construction ? source?.PortSelectionButton : fleet.ChangePort;
-        if (opener == null || !opener || !opener.isActiveAndEnabled)
+        var wokeRow = _mod.FleetRows.WakeForPortAction(fleet, source);
+        try
         {
-            FinishWithMessage("当前舰船无法执行原选港操作。", "The original port action is unavailable.");
-            return;
-        }
+            if (opener == null || !opener || !opener.isActiveAndEnabled)
+            {
+                FinishWithMessage("当前舰船无法执行原选港操作。", "The original port action is unavailable.");
+                return;
+            }
 
-        // 让原版根据恢复后的舰船选择重新计算候选。其回调会绑定到这次新生成的弹窗。
-        // 在建舰使用发起舰船行的按钮。已服役舰沿用原版的单舰换港动作。
-        opener.onClick.Invoke();
+            // 用当前原版按钮重算港口候选，并把回调绑定到本次弹窗。
+            opener.onClick.Invoke();
+        }
+        finally
+        {
+            if (wokeRow)
+                _mod.FleetRows.EndPortAction(fleet, source!);
+        }
         var reopened = _reopened;
         if (reopened == null || !reopened.Value.Popup || !reopened.Value.Popup.IsCurrentPopupActive())
         {
@@ -317,7 +329,8 @@ internal sealed class MapPortPicker
             if (!row || !row.portElement || row.portElement.Id != destination || !row.Btn)
                 continue;
 
-            // 点击原版行会按当次列表的绑定设置选项索引和高亮，确认按钮随后使用这个索引。
+            // 行的回调按本次列表绑定的索引更新选择。索引随原版收藏和排序改变，所以先匹配港口 ID。
+            // 行按钮受当前界面状态影响。只要有原版选项和行回调，就由原版确认按钮决定是否可提交。
             row.Btn.onClick.Invoke();
             return true;
         }
