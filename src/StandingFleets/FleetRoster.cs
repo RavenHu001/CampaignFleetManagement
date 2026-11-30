@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace CampaignFleetManagement;
 
-/// <summary>一支常备舰队的持久数据。Members 是入队顺序，也是没有可用候补时的接替顺序。</summary>
+/// <summary>一支常备舰队的持久数据。Members 是入队顺序，也用于同吨位时决定接替顺序。</summary>
 internal sealed class StandingFleet
 {
     public string Id { get; set; } = "";
@@ -13,13 +13,12 @@ internal sealed class StandingFleet
     public bool IsSubmarine { get; set; }
     public List<string> Members { get; set; } = new();
     public string? Flagship { get; set; }
-    public string? Deputy { get; set; }
 
     // 保存过程中玩家仍可继续操作。深拷贝成员列表才能让附属文件对应取快照的那一刻。
     internal StandingFleet Copy() => new()
     {
         Id = Id, Name = Name, IsSubmarine = IsSubmarine,
-        Members = new List<string>(Members), Flagship = Flagship, Deputy = Deputy
+        Members = new List<string>(Members), Flagship = Flagship
     };
 }
 
@@ -46,8 +45,7 @@ internal sealed class FleetRoster
             if (fleet == null || !ValidId(fleet.Id) || !fleetIds.Add(fleet.Id)
                 || string.IsNullOrWhiteSpace(fleet.Name) || fleet.Members == null
                 || fleet.Members.Any(id => !ValidId(id) || !vesselIds.Add(id))
-                || (fleet.Flagship != null && !fleet.Members.Contains(fleet.Flagship))
-                || (fleet.Deputy != null && (!fleet.Members.Contains(fleet.Deputy) || fleet.Flagship == fleet.Deputy)))
+                || (fleet.Flagship != null && !fleet.Members.Contains(fleet.Flagship)))
                 throw new InvalidDataException("舰队名册包含无效的编号、重复归属或职务。");
         }
         _fleets.Clear();
@@ -68,6 +66,7 @@ internal sealed class FleetRoster
         };
         CheckComposition(fleet, vessels, catalog);
         fleet.Members.AddRange(vessels.Select(vessel => vessel.Id));
+        fleet.Flagship = LargestMember(fleet, catalog);
         _fleets.Add(fleet);
         return fleet;
     }
@@ -105,7 +104,12 @@ internal sealed class FleetRoster
         foreach (var fleet in _fleets)
             if (fleet != target && fleet.Members.RemoveAll(moved.Contains) != 0)
                 UpdateOfficers(fleet, catalog, catalog.Vessels, notices);
-        target?.Members.AddRange(joining.Select(vessel => vessel.Id));
+        if (target != null)
+        {
+            bool wasEmpty = target.Members.Count == 0;
+            target.Members.AddRange(joining.Select(vessel => vessel.Id));
+            if (wasEmpty) target.Flagship = LargestMember(target, catalog);
+        }
         notices.Insert(0, $"已将 {joining.Length} 艘舰艇移入「{target?.Name ?? "未编组"}」。");
         return string.Join(" ", notices);
     }
@@ -139,7 +143,7 @@ internal sealed class FleetRoster
             throw new InvalidOperationException($"编制需要 {cost:0.##}，科技上限为 {limit:0.##}，超出 {cost - limit:0.##}。");
     }
 
-    // 由控制器在战役完整、舰艇目录成功重建后调用。一次战斗可能同时损失旗舰和候补，
+    // 由控制器在战役完整、舰艇目录成功重建后调用。一次战斗可能同时损失多艘舰艇，
     // 先移除本批全部失去的成员，随后至多办理一次继任，避免让同批沉没的舰短暂接任。
     internal bool Reconcile(VesselCatalog catalog, List<string> notices, IReadOnlyDictionary<string, FleetVessel>? previous = null)
     {
@@ -157,39 +161,39 @@ internal sealed class FleetRoster
     private static void UpdateOfficers(StandingFleet fleet, VesselCatalog catalog,
         IReadOnlyDictionary<string, FleetVessel>? previous, List<string> notices)
     {
-        if (fleet.Deputy != null && !fleet.Members.Contains(fleet.Deputy))
-            fleet.Deputy = null;
         if (fleet.Flagship == null || fleet.Members.Contains(fleet.Flagship))
             return;
         var title = fleet.IsSubmarine ? "指挥艇" : "旗舰";
         var outgoing = previous != null && previous.TryGetValue(fleet.Flagship, out var former) ? former.Name : title;
-        bool Eligible(string id) => catalog.Vessels.TryGetValue(id, out var vessel) && vessel.Available;
-        var successor = fleet.Deputy != null && Eligible(fleet.Deputy)
-            ? fleet.Deputy : fleet.Members.Find(Eligible);
+        var successor = LargestMember(fleet, catalog);
         fleet.Flagship = successor;
-        if (fleet.Deputy == successor)
-            fleet.Deputy = null;
         notices.Add(successor == null ? $"「{fleet.Name}」的{outgoing}离队，{title}空缺。"
             : $"「{fleet.Name}」的{outgoing}离队，由 {catalog.Vessels[successor].Name} 接任{title}。");
     }
 
-    internal void SetRole(string fleetId, string? vesselId, bool deputy)
+    // 同吨位时保留入队次序。玩家手动指定或撤下的旗舰在读档时保持原状。
+    private static string? LargestMember(StandingFleet fleet, VesselCatalog catalog) =>
+        fleet.Members.Where(id => catalog.Vessels[id].Available)
+            .OrderByDescending(id => catalog.Vessels[id].Tonnage).FirstOrDefault();
+
+    internal void SetFlagship(string fleetId, string? vesselId)
     {
         var fleet = RequireFleet(fleetId);
         if (vesselId != null && !fleet.Members.Contains(vesselId))
             throw new InvalidOperationException("该舰已不在本舰队。");
-        if (deputy)
-        {
-            if (vesselId != null && vesselId == fleet.Flagship)
-                throw new InvalidOperationException("请指定另一艘成员舰为候补。");
-            fleet.Deputy = vesselId;
-        }
-        else
-        {
-            fleet.Flagship = vesselId;
-            if (vesselId != null && vesselId == fleet.Deputy)
-                fleet.Deputy = null;
-        }
+        fleet.Flagship = vesselId;
+    }
+
+    // beforeId 是插入线右侧的舰队；末尾为空。保存和恢复直接使用这个列表的顺序。
+    internal void MoveBefore(string fleetId, string? beforeId)
+    {
+        var fleet = RequireFleet(fleetId);
+        int from = _fleets.IndexOf(fleet);
+        int to = beforeId == null ? _fleets.Count : _fleets.IndexOf(RequireFleet(beforeId));
+        if (to > from) to--;
+        if (from == to) return;
+        _fleets.RemoveAt(from);
+        _fleets.Insert(to, fleet);
     }
 
     internal void Rename(string fleetId, string name) => RequireFleet(fleetId).Name = RequireName(name);

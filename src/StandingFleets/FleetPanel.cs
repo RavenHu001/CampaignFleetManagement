@@ -12,6 +12,8 @@ internal sealed partial class FleetPanel
     private readonly StandingFleetController _controller;
     private FleetPanelSurface? _surface;
     private string? _fleet, _focus, _lastClick, _hoverTarget;
+    private string? _anchor, _editedShip;
+    private List<FleetVessel> _filteredRows = new();
     private readonly List<string> _checked = new();
     private List<FleetVessel> _unassigned = new();
     private bool _visible, _expanded, _dirty = true, _captured, _dragging;
@@ -23,9 +25,9 @@ internal sealed partial class FleetPanel
     private List<string>? _payload;
     private readonly List<Hit> _hits = new();
     private Editor _editor;
-    private enum Editor { None, Create, Manage, Rename, Disband }
-    private enum Area { Control, Card, Row, Check }
-    private sealed record Hit(Rect Bounds, Area Kind, string? Id, Action? Click);
+    private enum Editor { None, Create, Manage, Rename, Disband, RenameShip, ScrapShip }
+    private enum Area { Control, Card, Row, Scroll }
+    private sealed record Hit(Rect Bounds, Area Kind, string? Id, Action? Click, ScrollTrack? Track = null);
 
     internal FleetPanel(StandingFleetController controller) => _controller = controller;
     internal bool EditingText => _visible && _surface is { Alive: true } ui && (ui.Name.isFocused || ui.Search.isFocused);
@@ -70,6 +72,13 @@ internal sealed partial class FleetPanel
             _checked.RemoveAll(id => !_controller.Catalog.Vessels.ContainsKey(id) || _controller.OwnerOf(id) != _fleet);
             if (_focus != null && (!_controller.Catalog.Vessels.ContainsKey(_focus) || _controller.OwnerOf(_focus) != _fleet))
                 _focus = null;
+            if ((_editor is Editor.RenameShip or Editor.ScrapShip) && _editedShip != null &&
+                (_controller.OwnerOf(_editedShip) != _fleet || !_controller.Catalog.Vessels.TryGetValue(_editedShip, out var edited)
+                 || (_editor == Editor.ScrapShip && !edited.InPort)))
+            {
+                _editedShip = null;
+                _editor = Editor.None;
+            }
             _dirty = true;
         }
         if (_search != _surface.Search.text)
@@ -91,6 +100,9 @@ internal sealed partial class FleetPanel
     internal void Hide()
     {
         if (!_visible) return;
+        // 原版标签或港口窗口可能在本栏收到松手前切走地图，也要完成该次外部点选。
+        if (_outsidePress is { } outside && !PastDragThreshold(outside, Pointer())) DeselectFleet();
+        _outsidePress = null;
         CancelGesture();
         CloseContext();
         CloseTypeMenu();
@@ -106,7 +118,7 @@ internal sealed partial class FleetPanel
         Hide();
         _surface?.Dispose();
         _surface = null;
-        _fleet = _focus = _lastClick = null;
+        _fleet = _anchor = _editedShip = _focus = _lastClick = null;
         _checked.Clear();
         _unassigned.Clear();
         _expanded = false;
@@ -121,7 +133,7 @@ internal sealed partial class FleetPanel
     {
         _expanded = true;
         _fleet = id;
-        _focus = _lastClick = null;
+        _anchor = _editedShip = _focus = _lastClick = null;
         _checked.Clear();
         _rowOffset = 0;
         CloseContext();
@@ -154,7 +166,7 @@ internal sealed partial class FleetPanel
 
     private Hit? HitAt(Vector2 p)
     {
-        // 后画的复选框和管理菜单位于行上方；从末端查找使视觉层次与命中顺序一致。
+        // 后画的管理菜单位于行上方；从末端查找使视觉层次与命中顺序一致。
         for (int i = _hits.Count - 1; i >= 0; i--)
             if (_hits[i].Bounds.Contains(p)) return _hits[i];
         return null;
@@ -162,26 +174,52 @@ internal sealed partial class FleetPanel
 
     private void Click(Hit hit)
     {
-        if (hit.Kind is Area.Row or Area.Check && hit.Id != null)
+        if (hit.Kind == Area.Row && hit.Id != null)
         {
-            _focus = hit.Id;
-            if (hit.Kind == Area.Check)
+            bool range = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            bool toggle = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            SelectRow(hit.Id, range, toggle);
+            float now = Time.unscaledTime;
+            if (range || toggle) _lastClick = null;
+            else if (_lastClick == hit.Id && now - _lastClickTime <= .4f)
             {
+                _controller.Locate(hit.Id);
                 _lastClick = null;
-                if (!_checked.Remove(hit.Id)) _checked.Add(hit.Id);
             }
-            else
-            {
-                float now = Time.unscaledTime;
-                if (_lastClick == hit.Id && now - _lastClickTime <= .4f)
-                {
-                    _controller.Locate(hit.Id);
-                    _lastClick = null;
-                }
-                else { _lastClick = hit.Id; _lastClickTime = now; }
-            }
+            else { _lastClick = hit.Id; _lastClickTime = now; }
         }
         else { _lastClick = null; hit.Click?.Invoke(); }
+    }
+
+    private void SelectRow(string id, bool range, bool toggle)
+    {
+        // Shift 按当前筛选后的完整显示顺序取区间，包含其他页；锚点被过滤后从本行重新开始。
+        int start = range ? _filteredRows.FindIndex(v => v.Id == _anchor) : -1;
+        int end = range ? _filteredRows.FindIndex(v => v.Id == id) : -1;
+        if (!toggle) _checked.Clear();
+        if (start >= 0 && end >= 0)
+        {
+            for (int i = Math.Min(start, end); i <= Math.Max(start, end); i++)
+            {
+                string member = _filteredRows[i].Id;
+                if (!_checked.Contains(member)) _checked.Add(member);
+            }
+        }
+        else
+        {
+            _anchor = id;
+            if (toggle && !range && _checked.Contains(id)) _checked.Remove(id);
+            else if (!_checked.Contains(id)) _checked.Add(id);
+        }
+        _focus = _checked.Contains(id) ? id : null;
+        _dirty = true;
+    }
+
+    private void DeselectFleet()
+    {
+        Select(null);
+        _expanded = false;
+        EndTextInput();
     }
 
 }

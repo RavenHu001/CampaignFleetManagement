@@ -7,7 +7,7 @@ namespace CampaignFleetManagement;
 
 /// <summary>当前战役的一行舰况。只有 Id 参与名册归属，其余字段每次从游戏重读。</summary>
 internal sealed record FleetVessel(string Id, bool IsSubmarine, string Name, string Type, string Design,
-    string Location, string Damage, string Ammo, string Fuel, string Crew, float Cost, bool Available);
+    string Location, string Damage, string Ammo, string Fuel, string Crew, float Cost, bool Available, float Tonnage, bool InPort, bool CanMothball, bool CanActivate);
 
 internal sealed class VesselCatalog
 {
@@ -82,6 +82,8 @@ internal sealed class VesselCatalog
                 or VesselEntity.Status.LowCrew or VesselEntity.Status.Refit or VesselEntity.Status.Commissioning;
     }
 
+    internal static bool IsInPort(VesselEntity vessel) => !vessel.IsInSea && vessel.PortLocation;
+
     private static FleetVessel MakeRow(VesselEntity vessel, bool submarine, string? type, string? design,
         string ammo, float currentCrew, float totalCrew, float cost)
     {
@@ -95,7 +97,9 @@ internal sealed class VesselCatalog
         // 原版 HP 用 0～100 表示，GetFuelText 自带百分比或本地化的低油提示。
         var damage = $"{Math.Clamp(100f - vessel.HP, 0f, 100f):F0}%";
         return new FleetVessel(id, submarine, vessel.vesselName, type ?? Unknown, design ?? Unknown, location,
-            damage, ammo, vessel.GetFuelText(), $"{currentCrew:F0}/{totalCrew:F0}", cost, available);
+            damage, ammo, vessel.GetFuelText(), $"{currentCrew:F0}/{totalCrew:F0}", cost, available,
+            vessel.Tonnage(), IsInPort(vessel), currentCrew > 0,
+            Mathf.RoundToInt(currentCrew) < Mathf.RoundToInt(totalCrew));
     }
 
     private static string ReadAmmo(Ship ship)
@@ -119,45 +123,49 @@ internal sealed class VesselCatalog
         return $"{100f * (float)(sum / ammo.Count):F0}%";
     }
 
-    internal bool Locate(string id)
+    // 点击时重新解析当前玩家的原生舰艇，避免同名或已除籍的船成为命令目标。
+    internal VesselEntity? Resolve(string id)
     {
         if (!Vessels.ContainsKey(id) || !Il2CppSystem.Guid.TryParse(id, out var vesselId))
-            return false;
+            return null;
         var player = G.ui?.GetPlayer();
         var data = CampaignController.Instance?.CampaignData;
-        var camera = G.cam;
-        if (player?.data == null || data?.VesselsByPlayer == null || !camera
-            || !data.VesselsByPlayer.TryGetValue(player.data, out var owned) || owned == null)
-            return false;
-
-        // 双击时再用 GUID 查找当前玩家的舰艇，并读取此刻的编队位置。
-        // 留在快照里的港名、旧编队、或编队的目的港都可能已经过时。
-        for (var i = 0; i < owned.Count; i++)
+        if (player?.data == null || data?.VesselsByPlayer == null ||
+            !data.VesselsByPlayer.TryGetValue(player.data, out var owned) || owned == null)
+            return null;
+        for (int i = 0; i < owned.Count; i++)
         {
             var vessel = owned[i];
-            if (!vessel || !vessel.id.Equals(vesselId) || !IsOwnedInService(vessel, player))
-                continue;
-            Vector3 position;
-            if (vessel.IsInSea)
-            {
-                var group = data.GetTaskForce(vessel.SeaGroupId);
-                if (group == null)
-                    return false;
-                position = group.CurrentPosition();
-            }
-            else
-            {
-                var port = vessel.PortLocation;
-                if (!port)
-                    return false;
-                position = port.WorldCoord;
-            }
-            if (!float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z))
-                return false;
-            camera.LookAtPointEx(position, true, false);
-            return true;
+            if (vessel && vessel.id.Equals(vesselId) && IsOwnedInService(vessel, player))
+                return vessel;
         }
-        return false;
+        return null;
+    }
+
+    internal bool Locate(string id)
+    {
+        var vessel = Resolve(id);
+        var camera = G.cam;
+        if (!vessel || !camera) return false;
+        Vector3 position;
+        if (vessel!.IsInSea)
+        {
+            var group = CampaignController.Instance.CampaignData.GetTaskForce(vessel.SeaGroupId);
+            if (group == null)
+                return false;
+            position = group.CurrentPosition();
+        }
+        else
+        {
+            var port = vessel.PortLocation;
+            if (!port)
+                return false;
+            position = port.WorldCoord;
+        }
+        if (!float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z))
+            return false;
+        camera.LookAtPointEx(position, true, false);
+        return true;
     }
 
     internal void Clear()

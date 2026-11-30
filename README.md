@@ -22,6 +22,8 @@ v0.1.5 基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoad
 
 ## 从源码构建
 
+开发分支 `codex/standing-fleets` 的 `0.2.0-alpha.8` 提供大地图常备舰队名册。左击底栏舰队卡查看成员，拖动舰队卡排序，拖动舰艇调整归属。舰队更名和解散从名册的「管理」进入，舰艇操作从成员行右键进入。[舰队栏操作说明](docs/fleet-dispatch-plan.md#大地图布局与选择)
+
 需要 .NET SDK，以及一份已由 MelonLoader 生成 IL2CPP 互操作程序集的 UAD 安装。在仓库根目录打开 PowerShell，将示例路径替换为自己的游戏目录。
 
 ```powershell

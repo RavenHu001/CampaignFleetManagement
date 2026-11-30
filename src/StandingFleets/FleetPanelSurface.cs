@@ -57,7 +57,7 @@ internal sealed partial class FleetPanelSurface
             scale.referenceResolution = new Vector2(Width, Height);
             scale.matchWidthOrHeight = .5f;
             root.AddComponent<GraphicRaycaster>();
-            Name = MakeInput("FleetName", "舰队名称");
+            Name = MakeInput("FleetName", "输入名称");
             Search = MakeInput("ShipSearch", "舰名 / 舰级 / 舰种");
         }
         catch

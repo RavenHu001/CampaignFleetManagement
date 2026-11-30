@@ -10,13 +10,18 @@ namespace CampaignFleetManagement;
 internal sealed partial class FleetPanel
 {
     // 菜单绑定到打开它的对象。即使名册随后重排，右键动作也不应作用于同一行的新舰。
-    private sealed record ContextItem(string Text, Action Execute, bool Caution = false);
-    private sealed record ContextMenu(Rect Bounds, string Title, string? FleetId, string? ShipId,
+    private sealed record ContextItem(string Text, Action Execute, bool Caution = false, ContextItem? Alongside = null);
+    private sealed record ContextMenu(Rect Bounds, string Title, string? FleetId, string ShipId,
         List<ContextItem> Items);
     private ContextMenu? _context;
     private bool _rightCaptured, _dropValid, _textWasFocused;
     private Hit? _rightOrigin;
     private Vector2 _rightPress;
+    private Vector2? _outsidePress;
+    private const int CardStart = 484, CardStride = 203;
+    private bool _sorting;
+    private int _insertionSlot = -1;
+    private float _nextEdgeScroll;
     private string _dragTitle = "";
     private int _dragRevision = -1, _escapeFrame = -1;
 
@@ -61,13 +66,45 @@ internal sealed partial class FleetPanel
         if (!rightHeld && !rightDown && !rightUp) { _rightCaptured = false; _rightOrigin = null; }
 
         if (leftDown && !_rightCaptured) StartLeftPress(p, hit);
-        if (_captured && _pressed is { Kind: Area.Row or Area.Check, Id: not null } origin
+        if (_outsidePress is { } outside)
+        {
+            // 放开时才取消舰队选择，允许玩家拖动地图照常平移、来回查看舰队的位置。
+            if (PastDragThreshold(outside, p) || !leftHeld || leftUp)
+            {
+                if (leftUp && !PastDragThreshold(outside, p) && !Inside(p)) DeselectFleet();
+                _outsidePress = null;
+            }
+        }
+        if (_captured && _pressed?.Track is { } track && (leftHeld || leftUp))
+            ScrollTo(track, p, begin: false);
+        // 先更新可见区，再计算本帧插入线，滚轮滚过屏外几队后松手也能对准当前牌。
+        if (wheel != 0 && _context == null && _pressed?.Track == null)
+        {
+            int step = wheel > 0 ? -1 : 1;
+            if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
+            else if (!TypeMenuOpen)
+            {
+                if (_expanded && Roster.Contains(p)) { _rowOffset += step; _dirty = true; }
+                else if (_expanded && _editor == Editor.Create && Creation.Contains(p)) { _chosenOffset += step; _dirty = true; }
+                else if (Dock.Contains(p)) { ScrollCards(step); _dirty = true; }
+            }
+        }
+        if (_captured && _pressed is { Kind: Area.Card, Id: not null } card
+            && (_sorting || PastDragThreshold(_press, p)))
+            TrackFleetOrder(p, card.Id);
+        if (_captured && _pressed is { Kind: Area.Row, Id: not null } origin
             && (_dragging || PastDragThreshold(_press, p)))
             TrackDrag(p, origin.Id, hit);
         if (_captured && leftUp)
         {
             _releaseFrame = Time.frameCount;
-            if (_dragging)
+            if (_sorting)
+            {
+                var fleets = _controller.Fleets;
+                if (_insertionSlot >= 0 && _insertionSlot <= fleets.Count)
+                    _controller.Reorder(_pressed!.Id!, _insertionSlot < fleets.Count ? fleets[_insertionSlot].Id : null);
+            }
+            else if (_dragging)
             {
                 if (hit?.Kind == Area.Card && _payload != null)
                 {
@@ -82,31 +119,77 @@ internal sealed partial class FleetPanel
         }
         if (_captured && !leftHeld && !leftDown && !leftUp) CancelGesture();
 
-        if (wheel == 0 || _context != null || TypeMenuOpen) return;
-        int step = wheel > 0 ? -1 : 1;
-        if (_expanded && Roster.Contains(p)) { _rowOffset += step; _dirty = true; }
-        else if (_expanded && _editor == Editor.Create && Creation.Contains(p)) { _chosenOffset += step; _dirty = true; }
-        else if (Dock.Contains(p)) { _cardOffset += step; _dirty = true; }
+    }
+
+    private void ScrollCards(int step) => _cardOffset = Math.Clamp(_cardOffset + step, 0,
+        Math.Max(0, _controller.Fleets.Count - VisibleCards));
+
+    private void TrackFleetOrder(Vector2 p, string fleetId)
+    {
+        var fleets = _controller.Fleets;
+        var fleet = fleets.FirstOrDefault(f => f.Id == fleetId);
+        if (fleet == null) { CancelIntention(); return; }
+        if (!_sorting) _nextEdgeScroll = Time.unscaledTime + .45f;
+        _sorting = true;
+        int slot = -1;
+        int shown = Math.Min(VisibleCards, fleets.Count - _cardOffset);
+        var lane = new Rect(CardStart - 3, 968, CardStride * shown, 84);
+        if (lane.Contains(p))
+        {
+            int edge = p.x < lane.x + 20 ? -1 : p.x > lane.xMax - 20 ? 1 : 0;
+            if (edge == 0) _nextEdgeScroll = Time.unscaledTime + .45f;
+            else if (Time.unscaledTime >= _nextEdgeScroll)
+            {
+                ScrollCards(edge);
+                _nextEdgeScroll = Time.unscaledTime + .35f;
+                _dirty = true;
+            }
+            // 左半张牌对应其前方，右半张对应其后方；始终按实际可见卡组计算。
+            slot = _cardOffset + Mathf.Clamp(Mathf.FloorToInt((p.x - lane.x) / CardStride + .5f), 0, shown);
+        }
+        if (_insertionSlot != slot) _dirty = true;
+        _insertionSlot = slot;
+        _surface!.MoveDragCard(p, fleet.Name, slot >= 0 ? "松手插入标线处" : "移至舰队卡之间排序", Officer);
     }
 
     private void StartLeftPress(Vector2 p, Hit? hit)
     {
-        // 点击菜单外只负责关闭。从按下捕获至松手，避免同次点击选到下方的舰艇或地图港旗。
+        bool outside = !Inside(p);
+        bool popupDismissed = false;
         if (_context != null && !_context.Bounds.Contains(p))
         {
             CloseContext();
-            hit = null;
+            popupDismissed = true;
         }
-        else if (TypeMenuOpen && !TypeMenuContains(p))
+        if (TypeMenuOpen && !TypeMenuContains(p))
         {
             CloseTypeMenu();
-            hit = null;
+            popupDismissed = true;
         }
-        else if (!Inside(p)) return;
+        if (HasManagementMenu && !ManagementBounds.Contains(p) && !(CurrentFleet != null && ManageButton.Contains(p)))
+        {
+            EndTextInput();
+            _editor = Editor.None;
+            _editedShip = null;
+            _dirty = true;
+        }
+        if (outside)
+        {
+            if (_expanded) _outsidePress = p;
+            // 普通地图点击继续交给原版。带全屏射线遮罩的弹层则消费本次关闭点击。
+            if (!popupDismissed) return;
+        }
+        if (popupDismissed) hit = null;
+        else if (_expanded && hit == null && !SearchField.Contains(p)
+            && !(_editor == Editor.Create && Creation.Contains(p)))
+            DeselectFleet();
         _captured = true;
         _pressed = hit;
         _press = p;
+        if (hit?.Track is { } track) ScrollTo(track, p, begin: true);
     }
+
+    private bool CanOpenItemMenu => _editor is Editor.None or Editor.Manage;
 
     private void StartRightPress(Vector2 p, Hit? hit)
     {
@@ -117,7 +200,7 @@ internal sealed partial class FleetPanel
         if (_captured) { CancelIntention(); return; }
         if (_context != null) { CloseContext(); return; }
         if (TypeMenuOpen) { CloseTypeMenu(); return; }
-        if (_editor is Editor.None or Editor.Manage && hit?.Kind is Area.Row or Area.Check or Area.Card)
+        if (CanOpenItemMenu && hit?.Kind == Area.Row)
             _rightOrigin = hit;
     }
 
@@ -169,6 +252,8 @@ internal sealed partial class FleetPanel
     {
         // Esc 或右键取消拖动时，左键可能还按着。只清掉待提交目标，继续持有手势直到松手。
         _pressed = _rightOrigin = null;
+        _sorting = false;
+        _insertionSlot = -1;
         _dragging = _dropValid = false;
         _payload = null;
         _hoverTarget = null;
@@ -187,57 +272,58 @@ internal sealed partial class FleetPanel
     private void OpenContext(Hit hit, Vector2 at)
     {
         var items = new List<ContextItem>();
-        string title;
-        string? shipId = null;
-        if (hit.Kind == Area.Card)
+        if (hit.Id == null || !_controller.Catalog.Vessels.TryGetValue(hit.Id, out var ship)) return;
+        _focus = ship.Id;
+        items.Add(new ContextItem("定位到此舰", () => _controller.Locate(ship.Id)));
+        items.Add(new ContextItem("重命名舰船…", () => BeginShipRename(ship)));
+        // 单舰命令绑定右击的舰；批量命令只在右击已勾选成员时沿用这次勾选。
+        var targets = _checked.Contains(ship.Id) ? _checked.ToArray() : new[] { ship.Id };
+        var fleet = CurrentFleet;
+        if (fleet != null)
         {
-            if (!_expanded || hit.Id != _fleet) Select(hit.Id);
-            var fleet = CurrentFleet;
-            title = fleet?.Name ?? "未编组舰艇";
-            if (fleet == null) items.Add(new ContextItem("新建舰队", BeginCreate));
-            else
-            {
-                items.Add(new ContextItem("重命名舰队", () => BeginRename(fleet)));
-                items.Add(new ContextItem("解散舰队…", () => _editor = Editor.Disband, true));
-            }
+            var role = fleet.IsSubmarine ? "指挥艇" : "旗舰";
+            bool primary = fleet.Flagship == ship.Id;
+            items.Add(new ContextItem((primary ? "撤下" : "设为") + role,
+                () => _controller.SetFlagship(fleet.Id, primary ? null : ship.Id)));
+            items.Add(new ContextItem($"移出舰队（{targets.Length} 艘）", () => _controller.Transfer(targets, null)));
         }
         else
         {
-            if (hit.Id == null || !_controller.Catalog.Vessels.TryGetValue(hit.Id, out var ship)) return;
-            _focus = shipId = ship.Id;
-            title = ship.Name;
-            items.Add(new ContextItem("定位到此舰", () => _controller.Locate(ship.Id)));
-            // 单舰命令绑定右击的舰；批量命令只在右击已勾选成员时沿用这次勾选。
-            var targets = _checked.Contains(ship.Id) ? _checked.ToArray() : new[] { ship.Id };
-            var fleet = CurrentFleet;
-            if (fleet != null)
+            items.Add(new ContextItem($"以所选舰建队（{targets.Length} 艘）", () =>
             {
-                var role = fleet.IsSubmarine ? "指挥艇" : "旗舰";
-                bool primary = fleet.Flagship == ship.Id;
-                bool deputy = fleet.Deputy == ship.Id;
-                items.Add(new ContextItem((primary ? "撤下" : "设为") + role,
-                    () => _controller.SetRole(fleet.Id, primary ? null : ship.Id, false)));
-                if (!primary) items.Add(new ContextItem(deputy ? "撤下候补" : "设为候补",
-                    () => _controller.SetRole(fleet.Id, deputy ? null : ship.Id, true)));
-                items.Add(new ContextItem($"移出舰队（{targets.Length} 艘）", () => _controller.Transfer(targets, null)));
-            }
-            else
+                _checked.Clear();
+                _checked.AddRange(targets);
+                BeginCreate();
+            }));
+        }
+        if (ship.InPort)
+        {
+            // 人员操作始终占拆解上方的一行；部分配员时并排提供清空和补满。
+            var activate = ship.CanActivate ? new ContextItem("启用（补满船员）", () => _controller.SetVesselCrew(ship.Id, true)) : null;
+            if (ship.CanMothball)
+                items.Add(new ContextItem("封存（船员归零）", () => _controller.SetVesselCrew(ship.Id, false), Alongside: activate));
+            else if (activate != null) items.Add(activate);
+            items.Add(new ContextItem("拆解此舰…", () =>
             {
-                items.Add(new ContextItem($"以所选舰建队（{targets.Length} 艘）", () =>
-                {
-                    _checked.Clear();
-                    _checked.AddRange(targets);
-                    BeginCreate();
-                }));
-            }
+                _editedShip = ship.Id;
+                _editor = Editor.ScrapShip;
+            }, true));
         }
         _editor = Editor.None;
         EndTextInput();
         float height = 40 + items.Count * 35;
-        const float width = 224;
+        float width = items.Any(item => item.Alongside != null) ? 300 : 224;
         var rect = new Rect(Mathf.Clamp(at.x, 2, Width - width - 2), Mathf.Clamp(at.y, 2, Height - height - 2), width, height);
-        _context = new ContextMenu(rect, title, _fleet, shipId, items);
+        _context = new ContextMenu(rect, ship.Name, _fleet, ship.Id, items);
         _lastClick = null;
+        _dirty = true;
+    }
+
+    private void BeginShipRename(FleetVessel ship)
+    {
+        _editedShip = ship.Id;
+        _editor = Editor.RenameShip;
+        _surface!.Name.text = ship.Name;
         _dirty = true;
     }
 
@@ -245,8 +331,8 @@ internal sealed partial class FleetPanel
     {
         if (_context == null) return;
         var menu = _context;
-        if (menu.FleetId != _fleet || (menu.ShipId != null && (!_controller.Catalog.Vessels.ContainsKey(menu.ShipId)
-            || _controller.OwnerOf(menu.ShipId) != _fleet)))
+        if (menu.FleetId != _fleet || !_controller.Catalog.Vessels.ContainsKey(menu.ShipId)
+            || _controller.OwnerOf(menu.ShipId) != _fleet)
         {
             CloseContext();
             return;
@@ -261,13 +347,21 @@ internal sealed partial class FleetPanel
         for (int i = 0; i < menu.Items.Count; i++)
         {
             var entry = menu.Items[i];
-            Control(new Rect(box.x+4, box.y+36+i*35, box.width-8, 32), entry.Text, () =>
+            var row = new Rect(box.x + 4, box.y + 36 + i * 35, box.width - 8, 32);
+            if (entry.Alongside is { } other)
             {
-                CloseContext();
-                entry.Execute();
-            }, caution: entry.Caution);
+                row.width = (row.width - 4) / 2;
+                DrawContextButton(new Rect(row.xMax + 4, row.y, row.width, row.height), other);
+            }
+            DrawContextButton(row, entry);
         }
     }
+
+    private void DrawContextButton(Rect rect, ContextItem entry) => Control(rect, entry.Text, () =>
+    {
+        CloseContext();
+        entry.Execute();
+    }, caution: entry.Caution);
 
     private void CloseContext()
     {

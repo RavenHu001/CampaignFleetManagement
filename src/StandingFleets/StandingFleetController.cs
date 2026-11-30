@@ -40,15 +40,16 @@ internal sealed class StandingFleetController
 
     private bool MapSurfaceAvailable(GameManager manager, Ui ui)
     {
-        // 暂停菜单仍在 WorldMap 页。ShowPopupMenuBasic 直接设置 isShownPopupMenu；
-        // 存读档和帮助还可由独立窗口接手输入，这些窗口都不加入 AllActivePopup。
-        if (manager.CurrentStateUI != GameManager.UIState.WorldMap || ui.isShownPopupMenu || ui.showHelpTopics
+        // 暂停和退出确认都可能保留 WorldMap 页签。退出确认由 ShowMessageGeneric
+        // 设置独立标志，不在 BasePopupWindow 的活动列表中，也不要求暂停菜单仍然打开。
+        if (manager.CurrentStateUI != GameManager.UIState.WorldMap || ui.isShownPopupMenu || ui.showMessageShow || ui.showHelpTopics
             || _mod.Picker.IsPickingOnMap || BasePopupWindow.IsAnyPopupActive)
             return false;
         var map = ui.WorldMapWindow;
         var settings = ui.SettingsMenu?.Root;
         var saveLoad = ui.SaveLoad;
-        return map && map.activeInHierarchy && !(settings && settings!.activeInHierarchy)
+        var world = ui.worldUi;
+        return world && world.activeInHierarchy && map && map.activeInHierarchy && !(settings && settings!.activeInHierarchy)
             && !(saveLoad && saveLoad.gameObject.activeInHierarchy);
     }
 
@@ -216,14 +217,70 @@ internal sealed class StandingFleetController
     internal bool Transfer(IReadOnlyList<string> ids, string? destination) =>
         Change(() => _roster.Transfer(ids, destination, Catalog));
 
+    internal bool Reorder(string fleetId, string? beforeId) =>
+        Change(() => { _roster.MoveBefore(fleetId, beforeId); return "舰队顺序已更新。"; });
+
     internal bool Rename(string fleetId, string name) =>
         Change(() => { _roster.Rename(fleetId, name); return $"舰队已更名为「{name.Trim()}」。"; });
 
     internal bool Disband(string fleetId) =>
         Change(() => { _roster.Disband(fleetId); return "舰队已解散，原成员已归入未编组。"; });
 
-    internal bool SetRole(string fleetId, string? vesselId, bool deputy) =>
-        Change(() => { _roster.SetRole(fleetId, vesselId, deputy); return "舰队职务已更新。"; });
+    internal bool SetFlagship(string fleetId, string? vesselId) =>
+        Change(() => { _roster.SetFlagship(fleetId, vesselId); return "舰队职务已更新。"; });
+
+    private VesselEntity RequireVessel(string id) => Catalog.Resolve(id)
+        ?? throw new InvalidOperationException("该舰已离开玩家名册。");
+
+    internal bool RenameVessel(string id, string name) => Change(() =>
+    {
+        name = name.Trim();
+        if (name.Length == 0) throw new InvalidOperationException("请输入舰名。");
+        var vessel = RequireVessel(id);
+        if (vessel.TryCast<Ship>() is { } ship) ship.SetShipName(name);
+        else vessel.Cast<Submarine>().SetSubmarineName(name);
+        Refresh(vessel.player);
+        return $"已更名为「{name}」。";
+    });
+
+    internal bool ScrapVessel(string id) => Change(() =>
+    {
+        // 右击到确认之间，舰艇可能出海或离开名册。按 GUID 重取原生对象，并复核当前港口。
+        var vessel = RequireVessel(id);
+        if (!VesselCatalog.IsInPort(vessel))
+            throw new InvalidOperationException("只有在港舰艇可以拆解。");
+        var player = vessel.player;
+        var name = vessel.vesselName;
+        if (vessel.TryCast<Ship>() is { } ship) CampaignController.Instance.ScrapShip(ship);
+        else CampaignController.Instance.ScrapSubmarine(vessel.Cast<Submarine>());
+        Refresh(player);
+        return $"已拆解「{name}」。";
+    });
+
+    internal bool SetVesselCrew(string id, bool activate) => Change(() =>
+    {
+        var vessel = RequireVessel(id);
+        if (!VesselCatalog.IsInPort(vessel))
+            throw new InvalidOperationException("只有在港舰艇可以封存或启用。");
+        var ship = vessel.TryCast<Ship>();
+        var sub = ship == null ? vessel.Cast<Submarine>() : null;
+        if (activate)
+        {
+            // 原版人员窗口先从预备船员池领取差额，成功后才补员并复核低员状态。
+            int current = Mathf.RoundToInt(ship != null ? ship.GetShipCrew() : sub!.GetCurrentCrew());
+            int needed = Mathf.RoundToInt(vessel.GetTotalCrew()) - current;
+            if (needed <= 0) throw new InvalidOperationException("该舰已满员。");
+            if (!vessel.player.TakeCrewFromPool(needed))
+                throw new InvalidOperationException($"预备船员不足，启用需要补充 {needed} 人。");
+            if (ship != null) ship.AddCrew(needed);
+            else sub!.AddCrew(needed);
+            vessel.CheckLowCrew(true);
+        }
+        else if (ship != null) ship.Mothball();
+        else sub!.Mothball();
+        Refresh(vessel.player);
+        return activate ? $"「{vessel.vesselName}」已补满船员。" : $"「{vessel.vesselName}」已封存。";
+    });
 
     internal bool Locate(string vesselId)
     {
