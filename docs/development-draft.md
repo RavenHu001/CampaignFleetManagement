@@ -23,7 +23,7 @@
 - 记录操作类型、候选港口 ID 和选中舰船 GUID。优先通过 `CanvasGroup` 暂时隐藏舰队面板并关闭其输入，保留舰队页、原选中行和列表滚动位置。若现有地图无法提供可交互的候选港口，则通过 `GameManager.ChangeStateUI(WorldMap)` 切图，返回舰队页时按舰船 GUID 恢复选择。
 - 原版和 SMS 的战役镜头都通过 `GameManager.IsWorldMap` 判断是否读取地图输入。保留舰队页期间，仅在 `Cam.Update` 的同步调用内让此查询返回真，沿用原有的滚轮、拖动、键盘和弹窗输入规则。镜头补丁无法绑定时，选港仍走原版切图流程。
 - 接入 `MapUI.InitPortsUI` 注册的港口图标点击。使用图标所属 `CampaignMapElement.Id` 匹配港口，港口 ID 与省份 ID 可能不同。按下到松开的距离达到拖动阈值时消费点击，避免误选港口。一次有效点击只提交一次。选港期间拦截普通港口菜单和地图派令。
-- 在建舰的完工港列表中，超载分支只改变吨位颜色。原版单舰换港则在 `CampaignFleetWindow.Refresh` 调用 `GetAllPortsAvailableForWeight(List<Province>, float)` 时过滤容量。Mod 在当前舰队页刷新单舰选择时，从原版传入的省份收集港口，省略这一步容量比较。列表和地图共用相同候选。港口数据、舰船资格、航路和派令仍由原版流程处理。
+- 在建舰的完工港列表中，超载分支只改变吨位颜色。原版单舰换港则在 `CampaignFleetWindow.Refresh` 调用 `GetAllPortsAvailableForWeight(List<Province>, float)` 时过滤容量。地图直接使用原版筛选后的选项。港口数据、舰船资格、航路和派令均由原版流程处理。
 - 在返回后生成的新列表中按港口 ID 匹配目标，依次调用原版港口行和确认按钮。取消时恢复原选择。战役、回合或目标变化时结束该次操作并清理高亮。
 
 原版换港回调按出发港调用 `CampaignShipsMovementManager.MoveVessels`。在建舰回调写入 `VesselEntity.VesselBuildingSelectedLocation`。两条路径各自使用原版给出的索引。换港回调（`CampaignFleetWindow_NestedType___c__DisplayClass59_3.txt`，第 468 行） · 在建舰选港回调（`CampaignFleetWindow_NestedType___c__DisplayClass62_3.txt`） · 地图港口点击（`MapUI_NestedType___c__DisplayClass65_0.txt`，第 14 行）
@@ -34,7 +34,6 @@
 | --- | --- |
 | [PortSelectionPatches.cs](../src/PortSelectionPatches.cs) | 识别舰队页的原版选港弹窗，接管港口图标与普通地图点击。 |
 | [FleetMapCameraPatches.cs](../src/FleetMapCameraPatches.cs) | 在保留舰队页的选港期间接通战役镜头输入。 |
-| [FleetPortCapacityPatches.cs](../src/FleetPortCapacityPatches.cs) | 在舰队页刷新单舰换港候选时省略容量比较。 |
 | [FleetPortRequest.cs](../src/FleetPortRequest.cs) | 记录原选中舰船、操作来源和目的港候选。已服役舰换港另外记录原版资格检查后保留的舰船及出发港。 |
 | [MapPortPicker.cs](../src/MapPortPicker.cs) | 管理选港会话、界面恢复、切页回退和原版确认。 |
 | [PortPickerUi.cs](../src/PortPickerUi.cs) | 临时隐藏舰队面板，绘制地图入口、候选港标记与操作提示。 |
@@ -72,7 +71,9 @@ v0.1.3 在 SMS 1.7.3b（r11-beta2）和 TAF 3.22.0-SMS.2-rc41 的隔离存档上
 
 v0.1.4 在同一 SMS 环境用鼠标滚轮和左键拖动验证了战役镜头。选港期间实际界面状态仍是 `WorldFleet`，镜头可以缩放和平移，移动后的港旗通过 UI 射线检测。模拟在同一旗标上按下并拖动后松开时，选港会话继续等待有效点击。取消保留原选择，强制切页回退仍能提交。
 
-隔离数据中，拉斯佩齐亚已有约 88,767 吨、港口容量为 1 吨，单艘和四艘在建舰都成功设定完工港。利沃诺已有约 71,090 吨、容量为 1 吨，在舰队刷新外直接调用原版容量筛选会排除该港。舰队页单舰换港列表和地图现在都能选到利沃诺，原版派令生成的目的港也为利沃诺。单舰换港的本次实测为 500.4 毫秒，其中原版确认占 468.4 毫秒。已服役舰多选不会出现地图入口。正式存档和设置的校验值与测试前一致。
+隔离数据中，拉斯佩齐亚已有约 88,767 吨、港口容量为 1 吨，单艘和四艘在建舰都成功设定完工港。已服役舰多选不会出现地图入口。正式存档和设置的校验值与测试前一致。
+
+恢复原版换港容量筛选后，SMS 回归确认容量设为 1 吨的利沃诺同时从单舰换港列表和地图候选中排除。选择符合原版条件的安科纳后，原版换港命令的目的港核对一致。
 
 ## 常设舰队
 

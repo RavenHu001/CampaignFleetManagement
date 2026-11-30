@@ -37,8 +37,8 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
         for (var index = 0; index < selected.Count; index++)
             selectedIds[index] = ShipId(selected[index].CurrentShip);
 
-        // 以原版 Show 收到的港口选项为准。单舰换港此时已经经过前面的候选生成，
-        // 而在建舰回调会直接提供自己的列表。实际吨位保留在原版标签中。
+        // 以原版 Show 收到的港口选项为准。单舰换港沿用原版容量筛选，在建舰沿用原版完工港列表。
+        // 实际吨位保留在原版标签中。
         // Unity 按钮的状态还受弹窗和布局影响。候选按选项与港口映射绑定，不按按钮状态推断。
         var candidates = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < options.Count; index++)

@@ -36,7 +36,6 @@ public sealed class Mod : MelonMod
         try
         {
             PortSelectionPatches.Install(HarmonyInstance);
-            FleetPortCapacityPatches.Install(HarmonyInstance);
             _installed = true;
             LoggerInstance.Msg("Fleet port selection hooks installed.");
         }
