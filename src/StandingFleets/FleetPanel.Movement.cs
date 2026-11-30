@@ -10,11 +10,11 @@ namespace CampaignFleetManagement;
 internal sealed partial class FleetPanel
 {
     private static readonly Rect CommandStrip = new(418, 881, 1142, 37);
-    private bool HasMoveCommand => _expanded && _editor == Editor.None && CurrentFleet?.Members.Count > 0;
+    private bool HasMoveCommand => _expanded && _editor == Editor.None && (_fleet == null ? _checked.Count > 0 : CurrentFleet?.Members.Count > 0);
     internal bool PickingMovement => _moveIds != null;
     // 以完整编制判断全选，搜索或舰种过滤只改变可见行。
-    private bool MovingWholeFleet => _checked.Count == 0 || (CurrentFleet is { } fleet
-        && fleet.Members.Count == _checked.Count && fleet.Members.All(_checked.Contains));
+    private bool MovingWholeFleet => CurrentFleet is { } fleet && (_checked.Count == 0
+        || fleet.Members.Count == _checked.Count && fleet.Members.All(_checked.Contains));
     private string[]? _moveIds;
     private bool _moveWhole;
     private Vector2? _movePress;
@@ -31,9 +31,9 @@ internal sealed partial class FleetPanel
 
     private void BeginMovement()
     {
-        if (CurrentFleet is not { } fleet || fleet.Members.Count == 0) return;
+        if (!HasMoveCommand) return;
         _moveWhole = MovingWholeFleet;
-        _moveIds = (_moveWhole ? fleet.Members : _checked).ToArray();
+        _moveIds = (_moveWhole ? CurrentFleet!.Members : _checked).ToArray();
         EndTextInput();
         CloseContext();
         CloseTypeMenu();
@@ -125,7 +125,7 @@ internal sealed partial class FleetPanel
     {
         try
         {
-            _preview = _controller.PreviewDeparture(_fleet!, _moveIds!, point);
+            _preview = _controller.PreviewDeparture(_fleet, _moveIds!, point);
             _destination = point;
             _previewOffset = 0;
             _moveTip = $"{DestinationName(point)} · 可接令 {_preview.Count}/{_moveIds!.Length} 艘";
@@ -146,7 +146,7 @@ internal sealed partial class FleetPanel
         if (_destination is not { } point || _preview == null) return;
         try
         {
-            if (_controller.Dispatch(_fleet!, _moveIds!, _moveWhole, point, _preview, out var current))
+            if (_controller.Dispatch(_fleet, _moveIds!, _moveWhole, point, _preview, out var current))
                 EndMovement();
             else
             {
@@ -187,7 +187,7 @@ internal sealed partial class FleetPanel
         Control(new Rect(CommandStrip.x + 5, CommandStrip.y + 3, 105, 31), "取消", EndMovement);
         if (_preview?.Count > 0)
             Control(new Rect(CommandStrip.x + 115, CommandStrip.y + 3, 155, 31), "确认移动", ConfirmMovement, active: true);
-        ui.Draw(InfoStrip, Panel, $"  {CurrentFleet?.Name} · {(_moveWhole ? "整队" : "所选")} {_moveIds!.Length} 艘　{_moveTip}", 17);
+        ui.Draw(InfoStrip, Panel, $"  {CurrentFleet?.Name ?? "未编组"} · {(_moveWhole ? "整队" : "所选")} {_moveIds!.Length} 艘　{_moveTip}", 17);
         for (int i = 0; i < PreviewRows; i++)
             ui.Draw(new Rect(PreviewBounds.x, PreviewBounds.y + i * 25, PreviewBounds.width, 25), Cell,
                 "  " + _preview!.Lines[i + _previewOffset], 15);

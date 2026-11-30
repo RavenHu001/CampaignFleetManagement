@@ -31,15 +31,15 @@ internal sealed partial class StandingFleetController
     private sealed record Route(Origin Source, NativeVessels Ships, Move To, MapPath Full, MapPath ByTurn,
         Segments Segments, bool Split);
 
-    internal DeparturePreview PreviewDeparture(string fleetId, string[] ids, FleetDestination destination) =>
+    internal DeparturePreview PreviewDeparture(string? fleetId, string[] ids, FleetDestination destination) =>
         PlanDeparture(fleetId, ids, destination, new List<Route>());
 
-    private DeparturePreview PlanDeparture(string fleetId, string[] ids, FleetDestination destination, List<Route> routes)
+    private DeparturePreview PlanDeparture(string? fleetId, string[] ids, FleetDestination destination, List<Route> routes)
     {
         var data = CampaignController.Instance?.CampaignData;
         if (!_ready || _pending.HasValue || !CanUsePanel() || data?.Pointer != _campaign)
             throw new InvalidOperationException("战役地图已切换，请重新选点。");
-        var fleet = _roster.Find(fleetId) ?? throw new InvalidOperationException("该舰队已经解散。");
+        if (fleetId != null && _roster.Find(fleetId) == null) throw new InvalidOperationException("该舰队已经解散。");
         if (ids.Length == 0 || ids.Distinct().Count() != ids.Length)
             throw new InvalidOperationException("舰艇选择已失效，请重新选择。");
         var player = G.ui.GetPlayer();
@@ -60,13 +60,13 @@ internal sealed partial class StandingFleetController
 
         var lines = new List<string>();
         var batches = new List<DepartureBatch>();
-        var origins = new Dictionary<string, Origin>();
+        var origins = new Dictionary<(string Key, bool Submarine), Origin>();
         foreach (var member in ids)
         {
             var vessel = Catalog.Resolve(member);
-            if (!fleet.Members.Contains(member) || !vessel || vessel!.player?.Pointer != player.Pointer)
+            if (OwnerOf(member) != fleetId || !vessel || vessel!.player?.Pointer != player.Pointer)
             {
-                lines.Add("成员已离开本队 · 跳过");
+                lines.Add("舰船归属或状态已变化 · 跳过");
                 continue;
             }
             if (vessel.DelayedForBattle || vessel.status is not (VesselEntity.Status.Normal or VesselEntity.Status.InSea))
@@ -90,13 +90,15 @@ internal sealed partial class StandingFleetController
                 continue;
             }
             string key = group == null ? "port:" + port!.Id : "group:" + group.Id;
-            if (!origins.TryGetValue(key, out var origin)) origins.Add(key, origin = new(port, group, new()));
+            // 未编组清单可同时选中水面舰和潜艇。同一港口也要按类别分别生成原版编队。
+            var batch = (key, Catalog.Vessels[member].IsSubmarine);
+            if (!origins.TryGetValue(batch, out var origin)) origins.Add(batch, origin = new(port, group, new()));
             origin.Ships.Add(vessel);
         }
 
         foreach (var (key, source) in origins)
         {
-            string? failure = PrepareRoute(fleet, source, player, target, end, routes, out var action);
+            string? failure = PrepareRoute(key.Submarine, source, player, target, end, routes, out var action);
             string detail = failure ?? action switch
             {
                 MovementAction.Docked => "已在目的港", MovementAction.SameCourse => "已在执行此令",
@@ -104,12 +106,12 @@ internal sealed partial class StandingFleetController
             };
             lines.Add($"{source.Name} · {source.Ships.Count} 艘 · {detail}");
             if (failure == null)
-                batches.Add(new(key, action, source.Ships.Select(v => v.id.ToString()).ToArray()));
+                batches.Add(new(key.Key, action, source.Ships.Select(v => v.id.ToString()).ToArray()));
         }
         return new(batches, lines);
     }
 
-    private static string? PrepareRoute(StandingFleet fleet, Origin source, Player player, PortElement? target,
+    private static string? PrepareRoute(bool submarine, Origin source, Player player, PortElement? target,
         Vector3 end, List<Route> routes, out MovementAction action)
     {
         var group = source.Group;
@@ -124,7 +126,7 @@ internal sealed partial class StandingFleetController
             return null;
         }
 
-        if (fleet.IsSubmarine)
+        if (submarine)
         {
             if (source.Ships.Count > player.GetSubsMaxGroupSize()) return "超过潜艇编队上限";
             // 原版对海面目的地按出发港/海上编队的原始基地判定活动半径。连续改令不能延伸半径。
@@ -216,16 +218,17 @@ internal sealed partial class StandingFleetController
         }
     }
 
-    internal bool Dispatch(string fleetId, string[] ids, bool wholeFleet, FleetDestination destination,
+    internal bool Dispatch(string? fleetId, string[] ids, bool wholeFleet, FleetDestination destination,
         DeparturePreview shown, out DeparturePreview current)
     {
-        if (wholeFleet && _roster.Find(fleetId) is { } selected && !ids.SequenceEqual(selected.Members))
+        var fleet = fleetId == null ? null : _roster.Find(fleetId);
+        if (wholeFleet && (fleet == null || !ids.SequenceEqual(fleet.Members)))
             throw new InvalidOperationException("舰队成员已变化，请取消并重新选择整队。");
         var routes = new List<Route>();
         current = PlanDeparture(fleetId, ids, destination, routes);
         if (!shown.SameDepartures(current) || current.Count == 0) return false;
 
-        var fleet = _roster.Find(fleetId)!;
+
         var order = new FleetVoyage(destination, wholeFleet);
         var accepted = current.Batches.Where(b => b.Action is MovementAction.Docked or MovementAction.SameCourse)
             .SelectMany(b => b.Members).ToList();
@@ -245,10 +248,13 @@ internal sealed partial class StandingFleetController
                 _mod.LoggerInstance.Warning($"[Fleet] {route.Source.Name}: {ex}");
             }
         }
-        foreach (var member in accepted) fleet.Voyages[member] = order;
-        if (wholeFleet && accepted.Count > 0) fleet.ReturnTarget = destination;
+        if (fleet != null)
+        {
+            foreach (var member in accepted) fleet.Voyages[member] = order;
+            if (wholeFleet && accepted.Count > 0) fleet.ReturnTarget = destination;
+        }
         _nextRefresh = 0;
-        Report($"「{fleet.Name}」{accepted.Count}/{ids.Length} 艘接令。" + string.Join(" · ", errors));
+        Report($"「{fleet?.Name ?? "未编组"}」{accepted.Count}/{ids.Length} 艘接令。" + string.Join(" · ", errors));
         return true;
     }
 
