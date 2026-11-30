@@ -1,0 +1,192 @@
+using Il2CppInterop.Runtime;
+using Il2Cpp;
+using Il2CppTMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace CampaignFleetManagement;
+
+/// <summary>大地图舰队栏的 UGUI 控件。所有尺寸使用 1920×1080 参考画布上的左上角坐标。</summary>
+internal sealed class FleetPanelSurface
+{
+    internal const float Width = 1920, Height = 1080;
+    internal static readonly Color Panel = new(.065f, .105f, .14f, .97f);
+    internal static readonly Color Cell = new(.12f, .17f, .22f);
+    internal static readonly Color Active = new(.08f, .34f, .37f);
+    internal static readonly Color Warning = new(.43f, .20f, .16f);
+    internal static readonly Color Ink = new(.92f, .95f, .96f);
+    private readonly RectTransform _root;
+    private readonly TMP_FontAsset _font;
+    private readonly System.Collections.Generic.List<Tile> _tiles = new();
+    private int _used;
+    internal readonly TMP_InputField Name, Search;
+
+    // 菜单临时收起时保留已分配的行控件。只有第一次打开和超过上次使用量时才创建 Unity 对象。
+    private sealed record Tile(RectTransform Rect, Image Background, TextMeshProUGUI Label);
+
+    internal FleetPanelSurface()
+    {
+        // 当前游戏裁剪掉了创建系统字体的托管入口。优先复用地图 HUD 的 TMP 字体及其
+        // 回退字库；其他语言的 HUD 可能用西文字体，因此再在已加载的 TMP 字库中找汉字。
+        _font = FindFont();
+        var root = new GameObject("CFM_StandingFleetPanel", Il2CppType.Of<RectTransform>());
+        try
+        {
+            root.SetActive(false);
+            _root = root.transform.Cast<RectTransform>();
+            var canvas = root.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 160;
+            var scale = root.AddComponent<CanvasScaler>();
+            scale.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scale.referenceResolution = new Vector2(Width, Height);
+            scale.matchWidthOrHeight = .5f;
+            root.AddComponent<GraphicRaycaster>();
+            Name = MakeInput("FleetName", "舰队名称");
+            Search = MakeInput("ShipSearch", "按舰名或舰级查找");
+        }
+        catch
+        {
+            // 构造器抛出时控制器拿不到本实例。直接回收根节点和已建立的所有控件，
+            // 即使之后重试，屏幕上也不会残留吞掉地图输入的画布。
+            root.SetActive(false);
+            Object.Destroy(root);
+            throw;
+        }
+    }
+
+    private static TMP_FontAsset FindFont()
+    {
+        var hud = G.ui?.WorldMapWindow;
+        var label = hud ? hud!.GetComponentInChildren<TMP_Text>(true) : null;
+        var hudFont = label ? label!.font : null;
+        if (SupportsRoster(hudFont)) return hudFont!;
+        var loaded = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+        foreach (var font in loaded)
+            if (SupportsRoster(font)) return font;
+        // 项目默认字体还可通过 TMP 的全局 fallback 表补字。没有 HUD 标签时也可建栏。
+        var fallback = hudFont ? hudFont : TMP_Settings.defaultFontAsset;
+        return fallback ? fallback! : throw new System.InvalidOperationException("战役地图的文字资源尚未就绪。");
+    }
+
+    private static bool SupportsRoster(TMP_FontAsset? font) =>
+        font && font!.HasCharacter('舰', true, true) && font.HasCharacter('队', true, true);
+
+    internal bool Alive => _root;
+    internal void SetVisible(bool visible)
+    {
+        if (_root && _root.gameObject.activeSelf != visible) _root.gameObject.SetActive(visible);
+    }
+
+    private static RectTransform Child(Transform parent, string name)
+    {
+        var node = new GameObject(name, Il2CppType.Of<RectTransform>());
+        var rect = node.transform.Cast<RectTransform>();
+        rect.SetParent(parent, false);
+        return rect;
+    }
+
+    private static void Place(RectTransform rect, Rect area)
+    {
+        rect.anchorMin = new Vector2(area.xMin / Width, 1 - area.yMax / Height);
+        rect.anchorMax = new Vector2(area.xMax / Width, 1 - area.yMin / Height);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+    }
+
+    private TextMeshProUGUI AddLabel(RectTransform rect, string name)
+    {
+        var child = Child(rect, name);
+        child.anchorMin = Vector2.zero;
+        child.anchorMax = Vector2.one;
+        child.offsetMin = new Vector2(4, 0);
+        child.offsetMax = new Vector2(-4, 0);
+        var label = child.gameObject.AddComponent<TextMeshProUGUI>();
+        label.font = _font;
+        label.color = Ink;
+        label.richText = false; // 玩家可在舰名中使用括号、尖括号或其他普通文本。
+        label.alignment = TextAlignmentOptions.MidlineLeft;
+        label.enableWordWrapping = false;
+        // Truncate 在部分战役字体上会因整行的排版高度而把该行全部删除。保留文字网格，
+        // 仅由父 RectMask2D 裁出边界，既能显示舰名，又不会让长名称盖到邻接列。
+        label.overflowMode = TextOverflowModes.Overflow;
+        label.raycastTarget = false;
+        return label;
+    }
+
+    private TMP_InputField MakeInput(string name, string hint)
+    {
+        var rect = Child(_root, name);
+        var image = rect.gameObject.AddComponent<Image>();
+        image.color = Cell;
+        var viewport = Child(rect, "Text Area");
+        viewport.anchorMin = Vector2.zero;
+        viewport.anchorMax = Vector2.one;
+        viewport.offsetMin = viewport.offsetMax = Vector2.zero;
+        viewport.gameObject.AddComponent<RectMask2D>();
+        var text = AddLabel(viewport, "Value");
+        text.fontSize = 16;
+        var placeholder = AddLabel(viewport, "Placeholder");
+        placeholder.fontSize = 15;
+        placeholder.color = new Color(.66f,.73f,.76f);
+        placeholder.text = hint;
+        var field = rect.gameObject.AddComponent<TMP_InputField>();
+        field.targetGraphic = image;
+        field.textViewport = viewport;
+        field.textComponent = text;
+        field.placeholder = placeholder;
+        field.lineType = TMP_InputField.LineType.SingleLine;
+        field.characterLimit = 80;
+        rect.gameObject.SetActive(false);
+        return field;
+    }
+
+    internal void Input(TMP_InputField field, Rect area)
+    {
+        // 输入控件始终复用。光标、中文 IME 和未结束的组合输入不受其他行刷新影响。
+        var rect = field.transform.Cast<RectTransform>();
+        Place(rect, area);
+        rect.SetAsLastSibling();
+        field.gameObject.SetActive(true);
+    }
+
+    internal void Begin() => _used = 0;
+    internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false)
+    {
+        if (_used == _tiles.Count)
+        {
+            var rect = Child(_root, "FleetPanelItem");
+            var image = rect.gameObject.AddComponent<Image>();
+            rect.gameObject.AddComponent<RectMask2D>();
+            _tiles.Add(new Tile(rect, image, AddLabel(rect, "Label")));
+        }
+        var tile = _tiles[_used++];
+        tile.Rect.gameObject.SetActive(true);
+        tile.Rect.SetAsLastSibling();
+        Place(tile.Rect, area);
+        tile.Background.color = background;
+        tile.Background.raycastTarget = true;
+        tile.Label.fontSize = size;
+        tile.Label.enableAutoSizing = true;
+        tile.Label.fontSizeMin = System.Math.Max(10, size - 3);
+        tile.Label.fontSizeMax = size;
+        tile.Label.alignment = center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
+        tile.Label.text = label;
+    }
+
+    internal void End()
+    {
+        for (int i = _used; i < _tiles.Count; i++) _tiles[i].Rect.gameObject.SetActive(false);
+    }
+
+    internal static Vector2 Pointer()
+    {
+        var p = UnityEngine.Input.mousePosition;
+        return new Vector2(p.x * Width / Mathf.Max(1, Screen.width), (Screen.height - p.y) * Height / Mathf.Max(1, Screen.height));
+    }
+
+    internal void Dispose()
+    {
+        if (_root) Object.Destroy(_root.gameObject);
+    }
+}

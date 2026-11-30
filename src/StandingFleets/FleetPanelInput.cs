@@ -1,0 +1,46 @@
+using System;
+using HarmonyLib;
+using Il2Cpp;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace CampaignFleetManagement;
+
+/// <summary>隔开名册与其下方地图的输入。地图背景、港旗和原版／TAF 镜头分别读取输入。</summary>
+internal static class FleetPanelInput
+{
+    [ThreadStatic] private static bool _insidePanelCameraUpdate;
+
+    internal static void Install(HarmonyLib.Harmony harmony)
+    {
+        var worldClick = AccessTools.DeclaredMethod(typeof(CampaignMap), nameof(CampaignMap.OnClickDetected), new[] { typeof(Vector3) });
+        var portClick = AccessTools.DeclaredMethod(typeof(MapUI.__c__DisplayClass65_0), "_InitPortsUI_b__0", new[] { typeof(PointerEventData) });
+        var update = AccessTools.DeclaredMethod(typeof(Cam), nameof(Cam.Update));
+        var worldQuery = AccessTools.PropertyGetter(typeof(GameManager), nameof(GameManager.IsWorldMap));
+        if (worldClick == null || portClick == null || update == null || worldQuery == null)
+            throw new MissingMethodException("无法绑定舰队栏地图输入入口。");
+        var click = new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowClick)) { priority = Priority.First };
+        harmony.Patch(worldClick, prefix: click);
+        harmony.Patch(portClick, prefix: click);
+        // 游戏和 TAF 镜头都单独检查 IsWorldMap。只在本次镜头更新内屏蔽属于面板的输入，
+        // 其余系统读取真实页签，且面板外的镜头拖动和滚轮仍由游戏处理。
+        harmony.Patch(update,
+            prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(BeginCamera)) { priority = Priority.First },
+            finalizer: new HarmonyMethod(typeof(FleetPanelInput), nameof(EndCamera)));
+        harmony.Patch(worldQuery, postfix: new HarmonyMethod(typeof(FleetPanelInput), nameof(MapInput)) { priority = Priority.Last });
+    }
+
+    private static bool AllowClick() => Mod.Instance?.StandingFleets?.OwnsPointer != true;
+    private static void BeginCamera(out bool __state)
+    {
+        __state = _insidePanelCameraUpdate;
+        var fleets = Mod.Instance?.StandingFleets;
+        _insidePanelCameraUpdate = fleets != null && (fleets.EditingText || fleets.OwnsPointer);
+    }
+    private static void EndCamera(bool __state) => _insidePanelCameraUpdate = __state;
+    private static void MapInput(ref bool __result)
+    {
+        if (_insidePanelCameraUpdate)
+            __result = false;
+    }
+}

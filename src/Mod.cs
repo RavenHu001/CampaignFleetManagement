@@ -2,7 +2,7 @@ using System;
 using Il2Cpp;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.1.5", "RavenHu001")]
+[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.2.0-alpha.1", "RavenHu001")]
 [assembly: MelonGame("Game Labs", "Ultimate Admiral Dreadnoughts")]
 // 由 OnInitializeMelon 统一注册补丁，以便入口绑定失败时撤回本 Mod 的整组补丁。
 [assembly: HarmonyDontPatchAll]
@@ -16,6 +16,10 @@ public sealed class Mod : MelonMod
     internal FleetViewport FleetRows { get; private set; } = null!;
     internal FleetViewport SubmarineRows { get; private set; } = null!;
     internal FleetRefreshProbe? RefreshProbe { get; private set; }
+    internal StandingFleetController? StandingFleets { get; private set; }
+    private FleetPersistence? _fleetPersistence;
+    private HarmonyLib.Harmony? _standingFleetHarmony;
+    private float _nextFleetRetry;
     internal bool CanRetainFleetMap { get; private set; }
     private MelonPreferences_Entry<bool>? _probeLogs;
     private MelonPreferences_Entry<bool>? _probeOnly;
@@ -39,6 +43,29 @@ public sealed class Mod : MelonMod
         var preferences = MelonPreferences.CreateCategory("CampaignFleetManagement");
         _probeLogs = preferences.CreateEntry("ProbeLogs", true, description: "Log fleet port picker diagnostics.");
         _probeOnly = preferences.CreateEntry("ProbeOnly", false, description: "Run passive diagnostics without adding map selection.");
+        if (!ProbeOnly)
+        {
+            // 名册与选港分组安装。若本机构建的存档钩子不匹配，不向玩家开放无法保存的编制；
+            // 同时撤销这一组已装钩子，其他补丁仍可独立使用。
+            var hooks = new HarmonyLib.Harmony(HarmonyInstance.Id + ".StandingFleets");
+            try
+            {
+                StandingFleets = new StandingFleetController(this);
+                _fleetPersistence = new FleetPersistence(StandingFleets);
+                _fleetPersistence.Install(hooks);
+                FleetPanelInput.Install(hooks);
+                _standingFleetHarmony = hooks;
+                LoggerInstance.Msg("Standing fleet roster and campaign save hooks installed.");
+            }
+            catch (Exception error)
+            {
+                hooks.UnpatchSelf();
+                _fleetPersistence?.Dispose();
+                StandingFleets?.Dispose();
+                StandingFleets = null;
+                LoggerInstance.Error($"Standing fleets unavailable: {error}");
+            }
+        }
         try
         {
             PortSelectionPatches.Install(HarmonyInstance);
@@ -119,6 +146,17 @@ public sealed class Mod : MelonMod
 
     public override void OnUpdate()
     {
+        if (StandingFleets != null && UnityEngine.Time.unscaledTime >= _nextFleetRetry)
+        {
+            try { StandingFleets.Update(); }
+            catch (Exception error)
+            {
+                // 切场景时引擎对象可能失效。暂时收起面板，避免逐帧重复报错。
+                StandingFleets.Hide();
+                _nextFleetRetry = UnityEngine.Time.unscaledTime + 3f;
+                LoggerInstance.Warning($"Standing fleet update failed: {error}");
+            }
+        }
         if (!_installed)
             return;
 
@@ -147,6 +185,10 @@ public sealed class Mod : MelonMod
         // 恢复 Unity 对象时可能同步触发原版回调。先解除这些钩子对本实例的访问，
         // 再还原界面并撤回由独立 Harmony ID 安装的补丁。
         Instance = null;
+        _standingFleetHarmony?.UnpatchSelf();
+        _fleetPersistence?.Dispose();
+        StandingFleets?.Dispose();
+        StandingFleets = null;
         Picker?.Discard();
         FleetRows?.Reset();
         SubmarineRows?.Reset();

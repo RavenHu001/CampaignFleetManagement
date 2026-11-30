@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace CampaignFleetManagement;
+
+/// <summary>一支常备舰队的持久数据。Members 是入队顺序，也是没有可用候补时的接替顺序。</summary>
+internal sealed class StandingFleet
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool IsSubmarine { get; set; }
+    public List<string> Members { get; set; } = new();
+    public string? Flagship { get; set; }
+    public string? Deputy { get; set; }
+
+    // 保存过程中玩家仍可继续操作。深拷贝成员列表才能让附属文件对应取快照的那一刻。
+    internal StandingFleet Copy() => new()
+    {
+        Id = Id, Name = Name, IsSubmarine = IsSubmarine,
+        Members = new List<string>(Members), Flagship = Flagship, Deputy = Deputy
+    };
+}
+
+/// <summary>
+/// 只管理编制，不持有 IL2CPP 对象。舰艇换港、送修或海上特遣队重组都不会改变其编制身份。
+/// 点击建队和批量拖放共用一次整批校验，确认后才修改任一来源队的名册。
+/// </summary>
+internal sealed class FleetRoster
+{
+    private readonly List<StandingFleet> _fleets = new();
+    internal IReadOnlyList<StandingFleet> Fleets => _fleets;
+    internal StandingFleet? Find(string id) => _fleets.Find(fleet => fleet.Id == id);
+    internal string? OwnerOf(string id) => _fleets.Find(fleet => fleet.Members.Contains(id))?.Id;
+    internal StandingFleet[] Snapshot() => _fleets.Select(fleet => fleet.Copy()).ToArray();
+
+    internal void Restore(StandingFleet[] saved)
+    {
+        // 先完整检查后替换，防止损坏的 JSON 前半段把舰艇编进两支队。空编制和主动撤职形成的
+        // 空缺都有实际含义，读档时不能丢弃空队，也不能擅自给它指定新旗舰。
+        var fleetIds = new HashSet<string>();
+        var vesselIds = new HashSet<string>();
+        foreach (var fleet in saved)
+        {
+            if (fleet == null || !ValidId(fleet.Id) || !fleetIds.Add(fleet.Id)
+                || string.IsNullOrWhiteSpace(fleet.Name) || fleet.Members == null
+                || fleet.Members.Any(id => !ValidId(id) || !vesselIds.Add(id))
+                || (fleet.Flagship != null && !fleet.Members.Contains(fleet.Flagship))
+                || (fleet.Deputy != null && (!fleet.Members.Contains(fleet.Deputy) || fleet.Flagship == fleet.Deputy)))
+                throw new InvalidDataException("舰队名册包含无效的编号、重复归属或职务。");
+        }
+        _fleets.Clear();
+        _fleets.AddRange(saved.Select(fleet => fleet.Copy()));
+    }
+
+    private static bool ValidId(string? id) =>
+        Guid.TryParseExact(id, "D", out var parsed) && parsed != Guid.Empty && parsed.ToString("D") == id;
+
+    internal StandingFleet Create(string name, IReadOnlyList<string> ids, VesselCatalog catalog)
+    {
+        var vessels = Resolve(ids, catalog);
+        if (vessels.Any(vessel => OwnerOf(vessel.Id) != null))
+            throw new InvalidOperationException("所选舰艇的归属已改变，请重新选择未编组舰艇。");
+        var fleet = new StandingFleet
+        {
+            Id = Guid.NewGuid().ToString("D"), Name = RequireName(name), IsSubmarine = vessels[0].IsSubmarine
+        };
+        CheckComposition(fleet, vessels, catalog);
+        fleet.Members.AddRange(vessels.Select(vessel => vessel.Id));
+        _fleets.Add(fleet);
+        return fleet;
+    }
+
+    internal string Transfer(IReadOnlyList<string> ids, string? destination, VesselCatalog catalog)
+    {
+        var selected = Resolve(ids, catalog);
+        var target = destination == null ? null : RequireFleet(destination);
+        // 拖到本队的成员已经占用额度，不能重复计入。全选都在目标时是无副作用的操作。
+        var joining = selected.Where(vessel => OwnerOf(vessel.Id) != destination).ToArray();
+        if (joining.Length == 0)
+            return "舰艇已在目标名册中。";
+        if (target != null)
+            CheckComposition(target, joining, catalog);
+
+        var moved = joining.Select(vessel => vessel.Id).ToHashSet();
+        var notices = new List<string>();
+        foreach (var fleet in _fleets)
+            if (fleet != target && fleet.Members.RemoveAll(moved.Contains) != 0)
+                UpdateOfficers(fleet, catalog, catalog.Vessels, notices);
+        target?.Members.AddRange(joining.Select(vessel => vessel.Id));
+        notices.Insert(0, $"已将 {joining.Length} 艘舰艇移入「{target?.Name ?? "未编组"}」。");
+        return string.Join(" ", notices);
+    }
+
+    private static List<FleetVessel> Resolve(IReadOnlyList<string> ids, VesselCatalog catalog)
+    {
+        if (ids.Count == 0)
+            throw new InvalidOperationException("请先选择舰艇。");
+        var result = new List<FleetVessel>(ids.Count);
+        var seen = new HashSet<string>();
+        foreach (var id in ids)
+        {
+            if (!seen.Add(id))
+                continue;
+            if (!catalog.Vessels.TryGetValue(id, out var vessel))
+                throw new InvalidOperationException("舰艇已离开当前战役名册，请重新选择。");
+            result.Add(vessel);
+        }
+        return result;
+    }
+
+    private static void CheckComposition(StandingFleet fleet, IReadOnlyList<FleetVessel> joining, VesselCatalog catalog)
+    {
+        if (joining.Any(vessel => vessel.IsSubmarine != fleet.IsSubmarine))
+            throw new InvalidOperationException("水面舰与潜艇需要分别编组。");
+        var limit = fleet.IsSubmarine ? catalog.SubLimit : catalog.SurfaceLimit;
+        double cost = joining.Sum(vessel => (double)vessel.Cost);
+        foreach (var id in fleet.Members)
+            cost += catalog.Vessels[id].Cost;
+        if (cost > limit)
+            throw new InvalidOperationException($"编制需要 {cost:0.##}，科技上限为 {limit:0.##}，超出 {cost - limit:0.##}。");
+    }
+
+    // 由控制器在战役完整、舰艇目录成功重建后调用。一次战斗可能同时损失旗舰和候补，
+    // 先移除本批全部失去的成员，随后至多办理一次继任，避免让同批沉没的舰短暂接任。
+    internal bool Reconcile(VesselCatalog catalog, List<string> notices, IReadOnlyDictionary<string, FleetVessel>? previous = null)
+    {
+        bool changed = false;
+        foreach (var fleet in _fleets)
+        {
+            if (fleet.Members.RemoveAll(id => !catalog.Vessels.ContainsKey(id)) == 0)
+                continue;
+            changed = true;
+            UpdateOfficers(fleet, catalog, previous, notices);
+        }
+        return changed;
+    }
+
+    private static void UpdateOfficers(StandingFleet fleet, VesselCatalog catalog,
+        IReadOnlyDictionary<string, FleetVessel>? previous, List<string> notices)
+    {
+        if (fleet.Deputy != null && !fleet.Members.Contains(fleet.Deputy))
+            fleet.Deputy = null;
+        if (fleet.Flagship == null || fleet.Members.Contains(fleet.Flagship))
+            return;
+        var title = fleet.IsSubmarine ? "指挥艇" : "旗舰";
+        var outgoing = previous != null && previous.TryGetValue(fleet.Flagship, out var former) ? former.Name : title;
+        bool Eligible(string id) => catalog.Vessels.TryGetValue(id, out var vessel) && vessel.Available;
+        var successor = fleet.Deputy != null && Eligible(fleet.Deputy)
+            ? fleet.Deputy : fleet.Members.Find(Eligible);
+        fleet.Flagship = successor;
+        if (fleet.Deputy == successor)
+            fleet.Deputy = null;
+        notices.Add(successor == null ? $"「{fleet.Name}」的{outgoing}离队，{title}空缺。"
+            : $"「{fleet.Name}」的{outgoing}离队，由 {catalog.Vessels[successor].Name} 接任{title}。");
+    }
+
+    internal void SetRole(string fleetId, string? vesselId, bool deputy)
+    {
+        var fleet = RequireFleet(fleetId);
+        if (vesselId != null && !fleet.Members.Contains(vesselId))
+            throw new InvalidOperationException("该舰已不在本舰队。");
+        if (deputy)
+        {
+            if (vesselId != null && vesselId == fleet.Flagship)
+                throw new InvalidOperationException("请指定另一艘成员舰为候补。");
+            fleet.Deputy = vesselId;
+        }
+        else
+        {
+            fleet.Flagship = vesselId;
+            if (vesselId != null && vesselId == fleet.Deputy)
+                fleet.Deputy = null;
+        }
+    }
+
+    internal void Rename(string fleetId, string name) => RequireFleet(fleetId).Name = RequireName(name);
+    internal void Disband(string fleetId) => _fleets.Remove(RequireFleet(fleetId));
+    private StandingFleet RequireFleet(string id) => Find(id) ?? throw new InvalidOperationException("舰队已不存在。");
+    private static string RequireName(string name) => string.IsNullOrWhiteSpace(name)
+        ? throw new InvalidOperationException("请输入舰队名称。") : name.Trim();
+}
