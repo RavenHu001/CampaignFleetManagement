@@ -4,7 +4,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。可在大地图上为单艘或多艘
 
 ## 下载与安装
 
-[v0.1.5 ZIP](release/CampaignFleetManagement-v0.1.5.zip) · [v0.1.5 DLL](release/CampaignFleetManagement.dll) · [使用说明](release/使用说明.txt) · [更新日志](CHANGELOG.md)
+[常备舰队版 v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip) · [v0.1.5 ZIP](release/v0.1.5/CampaignFleetManagement-v0.1.5.zip) · [v0.1.5 DLL](release/v0.1.5/CampaignFleetManagement.dll) · [使用说明](release/v0.1.5/使用说明.txt) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 下载 ZIP 并解压，将其中的 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。也可以直接下载 DLL。更新时，关闭游戏并替换已有的同名 DLL。
@@ -22,7 +22,7 @@ v0.1.5 基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoad
 
 ### 开发版常备舰队
 
-开发分支 `codex/standing-fleets` 的 `0.2.0-alpha.17` 已实现常备舰队管理首版，支持大地图名册、整队与所选舰调遣、随战役保存的待令和修后自动归队。单击舰队卡查看成员，双击定位旗舰，拖动卡片可排序。将一艘或多艘舰艇拖到「+」，核对成员和队名后确认建队；拖到已有舰队卡则调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。舰队更名和解散从左侧「管理」进入。[舰队栏操作说明](docs/fleet-dispatch-plan.md#大地图布局与选择)
+开发分支 `codex/standing-fleets` 的 `0.2.0-alpha.17` 已实现常备舰队管理首版，支持大地图名册、整队与所选舰调遣、随战役保存的待令和修后自动归队。单击舰队卡查看成员，双击定位旗舰，拖动卡片可排序。将一艘或多艘舰艇拖到「+」，核对成员和队名后确认建队；拖到已有舰队卡则调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。舰队更名和解散从左侧「管理」进入。[舰队栏操作说明](docs/standing-fleets/fleet-dispatch-plan.md#大地图布局与选择)
 
 ### 舰队编制的保存与备份
 
@@ -49,10 +49,11 @@ dotnet build -c Release
 | --- | --- |
 | [src/](src/) | `Mod.cs` 是 Mod 入口，`FleetList.cs` 提供共用的原版窗口和行访问。 |
 | [src/PortSelection/](src/PortSelection/) | 地图选港、镜头输入和原版确认。 |
+| [src/StandingFleets/](src/StandingFleets/) | 常备舰队编制、战役接入及存读档。界面与输入归入 [UI](src/StandingFleets/UI/)，移动、待令及修后归队归入 [Dispatch](src/StandingFleets/Dispatch/)。 |
 | [src/Viewport/](src/Viewport/) | 舰队页和潜艇页的可见行优化。 |
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
-| [docs/](docs/) | 开发方案、实现记录、性能数据和本地验证文件索引。 |
-| [release/](release/) | 当前用于安装的 DLL 和使用说明，以及各版本独立的 ZIP 包。 |
+| [docs/](docs/) | 开发总览、性能记录与本地验证索引。[常备舰队专题](docs/standing-fleets/)集中保存调度规划与后续扩展。 |
+| [release/](release/) | 按版本存放安装包。v0.1.5 的独立 DLL 和使用说明与该版 ZIP 放在同一目录。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 

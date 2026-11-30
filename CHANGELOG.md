@@ -2,7 +2,7 @@
 
 ## 未发布
 
-- 常备舰队开发版 `0.2.0-alpha.10` 已经玩家实测确认拖到「+」建队。支持从未编组舰艇建队，也可从现有舰队拆出成员另建新队。双击舰队卡定位旗舰，双击成员行定位舰艇。新队由首艘成员担任旗舰，现任离队后按吨位优先接替。[舰队栏操作与验收](docs/fleet-dispatch-plan.md)
+- 常备舰队开发版 `0.2.0-alpha.10` 已经玩家实测确认拖到「+」建队。支持从未编组舰艇建队，也可从现有舰队拆出成员另建新队。双击舰队卡定位旗舰，双击成员行定位舰艇。新队由首艘成员担任旗舰，现任离队后按吨位优先接替。[舰队栏操作与验收](docs/standing-fleets/fleet-dispatch-plan.md)
 - 将地图选港、可见行优化和刷新探针分别归入 `src/PortSelection/`、`src/Viewport/` 和 `src/Diagnostics/`。
 - 将本机隔离测试资料归入 `.local-tests/`，排除在 Git 和正式构建之外，并更新目录说明和验证文件索引。
 
@@ -12,7 +12,7 @@
 - 潜艇页只激活可见行和缓冲行，保留原版滚动、排序和跨屏多选。32 行 SMS 隔离样本的完整开页中位数从 67.24 毫秒降至 60.69 毫秒。[性能记录](docs/fleet-page-performance.md#潜艇页接入)
 - 加入默认关闭的舰队刷新诊断探针，可通过 `CFM_FLEET_CACHE_PROBE=1` 启用。[探针说明](docs/fleet-page-performance.md#启用探针)
 
-[v0.1.5 ZIP](release/CampaignFleetManagement-v0.1.5.zip)
+[v0.1.5 ZIP](release/v0.1.5/CampaignFleetManagement-v0.1.5.zip)
 
 ## v0.1.4（2026-11-29）
 
@@ -20,7 +20,7 @@
 - 修复地图选港期间的滚轮缩放和左键拖动，避免在港旗上拖动后松开时误提交。
 - 已服役舰单舰换港沿用原版容量筛选，地图标记与原版候选相符。
 
-[v0.1.4 ZIP](release/CampaignFleetManagement-v0.1.4.zip)
+[v0.1.4 ZIP](release/v0.1.4/CampaignFleetManagement-v0.1.4.zip)
 
 ## v0.1.3（开发版本）
 
@@ -31,7 +31,7 @@
 - 地图候选直接使用原版港口列表，去除 Mod 额外施加的吨位筛选。
 - 首次提供包含 DLL 和使用说明的 ZIP。
 
-[v0.1.2 ZIP](release/CampaignFleetManagement-v0.1.2.zip)
+[v0.1.2 ZIP](release/v0.1.2/CampaignFleetManagement-v0.1.2.zip)
 
 ## v0.1.1（开发验证）
 
