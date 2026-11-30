@@ -18,7 +18,7 @@ internal sealed partial class StandingFleetController
     private bool _visible;
     private bool _ready;
     private float _nextRefresh;
-    private (StandingFleet[] Fleets, string Notice)? _pending;
+    private (FleetSnapshot State, string Notice)? _pending;
 
     internal StandingFleetController(Mod mod)
     {
@@ -72,14 +72,13 @@ internal sealed partial class StandingFleetController
 
     // 原版读档协程分帧创建水面舰、潜艇和海上编队。读取附属文件时暂存纯数据，
     // 等世界就绪后一次替换；避免在载入画面因为舰艇还没出现而核销整队。
-    internal void QueueRestore(StandingFleet[] fleets, string notice)
+    internal void QueueRestore(FleetSnapshot fleets, string notice)
     {
         _pending = (fleets, notice);
         _ready = false;
     }
 
-    internal StandingFleet[] Snapshot() =>
-        _pending?.Fleets.Select(fleet => fleet.Copy()).ToArray() ?? _roster.Snapshot();
+    internal FleetSnapshot Snapshot() => _pending?.State ?? new(_roster.Snapshot(), new(_orders));
 
     internal void Update()
     {
@@ -101,7 +100,7 @@ internal sealed partial class StandingFleetController
 
         var pageVisible = MapSurfaceAvailable(manager, ui);
         var needsBind = data.Pointer != _campaign || _pending.HasValue || !_ready;
-        if (!needsBind && !pageVisible)
+        if (!needsBind && !pageVisible && _orders.Count == 0)
         {
             Hide();
             return;
@@ -109,7 +108,7 @@ internal sealed partial class StandingFleetController
         // 日期与页面转换触发即时刷新。停在同一页时低频对照，捕捉补员、维修和其他 Mod 的
         // 更新。普通帧只检查可见性，舰况实际有变化才让面板重排。
         long turn = campaign!.CurrentDate.AsDate().Ticks;
-        if (needsBind || !_visible || _turn != turn || Time.unscaledTime >= _nextRefresh)
+        if (needsBind || (pageVisible && !_visible) || _turn != turn || Time.unscaledTime >= _nextRefresh)
         {
             var player = ui.GetPlayer();
             if (player == null)
@@ -123,6 +122,7 @@ internal sealed partial class StandingFleetController
                 Refresh(player);
             _turn = turn;
             _nextRefresh = Time.unscaledTime + 3f;
+            ProcessDeferredMoves();
         }
         if (pageVisible)
         {
@@ -139,10 +139,15 @@ internal sealed partial class StandingFleetController
         Catalog.Refresh(player);
         var incoming = _pending;
         string message = incoming?.Notice ?? "";
-        try { _roster.Restore(incoming?.Fleets ?? Array.Empty<StandingFleet>()); }
+        try
+        {
+            _roster.Restore(incoming?.State.Fleets ?? Array.Empty<StandingFleet>());
+            _orders = incoming?.State.Orders ?? new();
+        }
         catch (InvalidDataException error)
         {
             _roster.Restore(Array.Empty<StandingFleet>());
+            _orders = new();
             message = $"名册未能恢复：{error.Message}";
             _mod.LoggerInstance.Warning(message);
         }
@@ -193,7 +198,9 @@ internal sealed partial class StandingFleetController
             if (player == null)
                 throw new InvalidOperationException("玩家舰艇尚未就绪。");
             Refresh(player);
-            Report(change());
+            var result = change();
+            RemoveDepartedOrders();
+            Report(result);
             return true;
         }
         catch (Exception error)

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -17,16 +18,18 @@ internal static class FleetSidecar
         public int Version { get; set; }
         public string? CampaignSha256 { get; set; }
         public StandingFleet[]? Fleets { get; set; }
+        public Dictionary<string, DeferredMove> Orders { get; set; } = new();
+        public FleetSnapshot Snapshot() => new(Fleets!, Orders);
     }
 
     internal static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    internal static void Write(string campaignPath, string campaignHash, StandingFleet[] fleets)
+    internal static void Write(string campaignPath, string campaignHash, FleetSnapshot snapshot)
     {
         var primary = campaignPath + Suffix;
         var next = JsonSerializer.SerializeToUtf8Bytes(new Envelope
         {
-            Version = Format, CampaignSha256 = campaignHash, Fleets = fleets
+            Version = Format, CampaignSha256 = campaignHash, Fleets = snapshot.Fleets, Orders = snapshot.Orders
         }, Json);
 
         if (File.Exists(primary))
@@ -75,7 +78,7 @@ internal static class FleetSidecar
         }
     }
 
-    internal static StandingFleet[] Read(string campaignPath, string campaignHash, out string notice)
+    internal static FleetSnapshot Read(string campaignPath, string campaignHash, out string notice)
     {
         var primary = campaignPath + Suffix;
         notice = "";
@@ -83,7 +86,7 @@ internal static class FleetSidecar
         {
             var envelope = ReadEnvelope(primary);
             if (string.Equals(envelope.CampaignSha256, campaignHash, StringComparison.OrdinalIgnoreCase))
-                return envelope.Fleets!;
+                return envelope.Snapshot();
         }
 
         // 旧槽位二进制可能由玩家单独回滚。仅有一个确切的历史配对才可自动恢复；
@@ -91,7 +94,7 @@ internal static class FleetSidecar
         var history = primary + ".history";
         if (Directory.Exists(history))
         {
-            StandingFleet[]? found = null;
+            FleetSnapshot? found = null;
             foreach (var file in Directory.EnumerateFiles(history, campaignHash + ".*.json"))
             {
                 var candidate = ReadEnvelope(file);
@@ -100,9 +103,9 @@ internal static class FleetSidecar
                 if (found != null)
                 {
                     notice = "这份战役快照对应多版舰队编制。请同时还原配套的 .fleets.json；本次以空名册开始。";
-                    return Array.Empty<StandingFleet>();
+                    return FleetSnapshot.Empty();
                 }
-                found = candidate.Fleets;
+                found = candidate.Snapshot();
             }
             if (found != null)
             {
@@ -111,15 +114,21 @@ internal static class FleetSidecar
             }
         }
         notice = "这份战役快照没有配套的舰队编制，本次以空名册开始。";
-        return Array.Empty<StandingFleet>();
+        return FleetSnapshot.Empty();
     }
 
     private static Envelope ReadEnvelope(string path)
     {
         var envelope = JsonSerializer.Deserialize<Envelope>(File.ReadAllBytes(path), Json);
-        if (envelope == null || envelope.Version != Format || envelope.Fleets == null ||
+        if (envelope == null || envelope.Version != Format || envelope.Fleets == null || envelope.Orders == null ||
             envelope.CampaignSha256 is not { Length: 64 } hash || !IsHex(hash))
             throw new InvalidDataException("舰队文件格式、版本或快照摘要无效。");
+
+        foreach (var (id, order) in envelope.Orders)
+            if (!Guid.TryParse(id, out _) || order?.Destination is not { } target
+                || !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !float.IsFinite(target.Z)
+                || string.IsNullOrWhiteSpace(order.Reason) || (order.WholeFleet && string.IsNullOrWhiteSpace(order.FleetId)))
+                throw new InvalidDataException("舰队文件中存在无效的待执行命令。");
 
         // 舰艇存在性要等游戏建好现役舰表才可判断，重复归属和旗舰等编制规则也由
         // FleetRoster.Restore 一次性检验。文件层只负责快照的结构和配对。

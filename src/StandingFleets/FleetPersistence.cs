@@ -20,7 +20,7 @@ internal sealed class FleetPersistence
     private sealed class SaveAttempt
     {
         internal readonly string Path;
-        internal StandingFleet[]? Fleets;
+        internal FleetSnapshot? Fleets;
         internal SaveAttempt(string path) => Path = path;
     }
 
@@ -134,11 +134,11 @@ internal sealed class FleetPersistence
         }
         catch (Exception error)
         {
-            _active._controller.QueueRestore(Array.Empty<StandingFleet>(), "舰队编制读取失败，本次以空名册开始：" + error.Message);
+            _active._controller.QueueRestore(FleetSnapshot.Empty(), "舰队编制读取失败，本次以空名册开始：" + error.Message);
         }
     }
 
     // 从战役退至菜单或开始加载另一战役时先解除旧编制。实际存档读取若成功，会用新快照覆盖
     // 空的待恢复项。由控制器等港口、舰艇和特遣舰队全部就绪后，再按 GUID 解析成员。
-    private static void AfterUnload() => _active?._controller.QueueRestore(Array.Empty<StandingFleet>(), "");
+    private static void AfterUnload() => _active?._controller.QueueRestore(FleetSnapshot.Empty(), "");
 }

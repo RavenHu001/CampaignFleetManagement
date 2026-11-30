@@ -297,6 +297,8 @@ internal sealed partial class FleetPanel
         if (hit.Id == null || !_controller.Catalog.Vessels.TryGetValue(hit.Id, out var ship)) return;
         _focus = ship.Id;
         items.Add(new ContextItem("重命名舰船…", () => BeginShipRename(ship)));
+        if (_controller.OrderFor(ship.Id) != null)
+            items.Add(new ContextItem("撤销该舰待令", () => _controller.CancelOrder(ship.Id)));
         // 单舰命令绑定右击的舰；批量命令只在右击已勾选成员时沿用这次勾选。
         var targets = _checked.Contains(ship.Id) ? _checked.ToArray() : new[] { ship.Id };
         var fleet = CurrentFleet;

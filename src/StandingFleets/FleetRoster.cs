@@ -9,6 +9,13 @@ namespace CampaignFleetManagement;
 internal sealed record FleetDestination(float X, float Y, float Z, string? PortId = null);
 internal sealed record FleetVoyage(FleetDestination Destination, bool WholeFleet);
 
+// 待令按舰艇编号随战役保存，未编组舰也可以持有。记录仅包含不可变值。
+internal sealed record DeferredMove(FleetDestination Destination, string? FleetId, bool WholeFleet, string Reason, bool NeedsNewOrder = false);
+internal sealed record FleetSnapshot(StandingFleet[] Fleets, Dictionary<string, DeferredMove> Orders)
+{
+    internal static FleetSnapshot Empty() => new(Array.Empty<StandingFleet>(), new());
+}
+
 /// <summary>一支常备舰队的持久数据。Members 是入队顺序，也用于同吨位时决定接替顺序。</summary>
 internal sealed class StandingFleet
 {

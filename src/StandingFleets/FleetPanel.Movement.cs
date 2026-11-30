@@ -128,7 +128,7 @@ internal sealed partial class FleetPanel
             _preview = _controller.PreviewDeparture(_fleet, _moveIds!, point);
             _destination = point;
             _previewOffset = 0;
-            _moveTip = $"{DestinationName(point)} · 可接令 {_preview.Count}/{_moveIds!.Length} 艘";
+            _moveTip = $"{DestinationName(point)} · 立即 {_preview.Count - _preview.Waiting} · 待执行 {_preview.Waiting} · 无法执行 {_moveIds!.Length - _preview.Count}";
             if (_preview.Lines.Count > PreviewRows) _moveTip += " · 滚轮查看各批";
         }
         catch (Exception ex)

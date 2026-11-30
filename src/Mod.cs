@@ -2,7 +2,7 @@ using System;
 using Il2Cpp;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.2.0-alpha.15", "RavenHu001")]
+[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.2.0-alpha.16", "RavenHu001")]
 [assembly: MelonGame("Game Labs", "Ultimate Admiral Dreadnoughts")]
 // 由 OnInitializeMelon 统一注册补丁，以便入口绑定失败时撤回本 Mod 的整组补丁。
 [assembly: HarmonyDontPatchAll]

@@ -21,7 +21,12 @@ internal sealed partial class FleetPanel
     private static readonly Rect InfoStrip = new(418, 922, 1142, 37);
     private bool HasManagementMenu => _editor is Editor.Manage or Editor.Rename or Editor.Disband
         or Editor.RenameShip or Editor.ScrapShip;
-    private Rect ManagementBounds => new(28, 411, 341, _editor is Editor.Rename or Editor.RenameShip ? 122 : 93);
+    private Rect ManagementBounds => new(28, 411, 341, _editor switch
+    {
+        Editor.Rename or Editor.RenameShip => 122,
+        Editor.Manage when CurrentFleet?.ReturnTarget != null => 131,
+        _ => 93
+    });
 
     private bool InsideLayout(Vector2 p) => PickingMovement ? CommandStrip.Contains(p) || InfoStrip.Contains(p)
         || PreviewBounds.Contains(p) : Dock.Contains(p) || (_expanded &&
@@ -222,6 +227,8 @@ internal sealed partial class FleetPanel
             else
             {
                 Control(new Rect(39, 422, 147, 34), "重命名", () => BeginRename(fleet));
+                if (fleet.ReturnTarget != null)
+                    Control(new Rect(39, 499, 316, 34), "撤销整队目标及待令", () => { _controller.CancelFleetOrder(fleet.Id); _editor = Editor.None; });
                 Control(new Rect(192, 422, 163, 34), "解散舰队…", () => _editor = Editor.Disband, caution: true);
                 var target = RoleTarget;
                 if (target != null && target != fleet.Flagship) RoleControls(fleet, target, new Rect(39, 461, 316, 31));
@@ -275,7 +282,10 @@ internal sealed partial class FleetPanel
         var hint = new Rect(right - MenuHintWidth, y + 27, MenuHintWidth, 19);
         string voyage = fleet != null && fleet.Voyages.TryGetValue(v.Id, out var order)
             ? _controller.VoyageStatus(v.Id, order) + " · " : "";
-        ui.Draw(new Rect(left, y + 27, hint.x - left - 2, 21), color, $"{voyage}{v.Design} · {v.Location}", 14, ink: Muted);
+        var pending = _controller.OrderFor(v.Id);
+        string detail = pending == null ? $"{voyage}{v.Design} · {v.Location}"
+            : $"{(pending.NeedsNewOrder ? "需改令" : "待执行")} · {DestinationName(pending.Destination)} · {pending.Reason}";
+        ui.Draw(new Rect(left, y + 27, hint.x - left - 2, 21), color, detail, 14, ink: Muted);
         DrawMenuHint(hint);
         var damageInk = v.Damage.EndsWith('%') && v.Damage != "0%" ? Officer : Ink;
         ui.Draw(new Rect(left, y+48, 80, 22), color, $"舰损 {v.Damage}", 13, ink: damageInk);
