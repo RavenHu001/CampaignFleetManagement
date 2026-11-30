@@ -101,6 +101,7 @@ internal static class PortSelectionPatches
         }
     }
 
-    // 战役地图还有独立的世界坐标派令入口。只在选港会话占用地图时阻断它，镜头控制走原有路径。
+    // 战役地图还有独立的世界坐标派令入口。由选港会话决定是否拦截，因此保留舰队页时也受保护。
+    // 镜头拖拽和缩放走游戏已有的输入处理。
     private static bool BeforeWorldClick() => Mod.Instance?.Picker.IsPickingOnMap != true;
 }

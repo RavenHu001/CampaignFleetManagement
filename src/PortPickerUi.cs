@@ -25,6 +25,62 @@ internal sealed class PortPickerUi
     private TMP_Text? _tmpStatus;
     private LegacyText? _legacyStatus;
     private float _hideStatusAt;
+    private FleetMapView? _fleetMap;
+
+    // 临时显示地图期间的界面快照。舰队根节点保持激活，原版保留选中行和滚动位置。
+    private sealed class FleetMapView
+    {
+        private readonly GameObject _fleetRoot;
+        private readonly CanvasGroup _group;
+        private readonly bool _addedGroup;
+        private readonly float _alpha;
+        private readonly bool _interactable;
+        private readonly bool _blocksRaycasts;
+        private readonly GameObject? _revealedWindow;
+
+        internal FleetMapView(GameObject fleetRoot, GameObject? revealedWindow)
+        {
+            _fleetRoot = fleetRoot;
+            // 原版可能已经有 CanvasGroup。记录原值和组件归属，退出时只销毁本次添加的组件。
+            var group = fleetRoot.GetComponent<CanvasGroup>();
+            _addedGroup = !group;
+            _group = group ? group : fleetRoot.AddComponent<CanvasGroup>();
+            _alpha = _group.alpha;
+            _interactable = _group.interactable;
+            _blocksRaycasts = _group.blocksRaycasts;
+            _revealedWindow = revealedWindow;
+        }
+
+        internal void Show()
+        {
+            // alpha 负责隐藏面板。另行禁用交互和射线阻挡，让鼠标实际命中下方的原版港旗。
+            _group.alpha = 0;
+            _group.interactable = false;
+            _group.blocksRaycasts = false;
+            if (_revealedWindow)
+                _revealedWindow!.SetActive(true);
+        }
+
+        // 根节点被替换或隐藏标记失效时，控制器会取消会话并清理视图。
+        internal bool Matches(GameObject root) =>
+            _fleetRoot && _fleetRoot == root && root.activeInHierarchy && _group
+            && _group.alpha == 0 && !_group.interactable && !_group.blocksRaycasts;
+
+        internal void Restore()
+        {
+            // 只有由本次会话激活的地图窗口需要复原。原先已激活的地图不在快照中。
+            if (_revealedWindow)
+                _revealedWindow!.SetActive(false);
+            if (!_group)
+                return;
+
+            _group.alpha = _alpha;
+            _group.interactable = _interactable;
+            _group.blocksRaycasts = _blocksRaycasts;
+            if (_addedGroup)
+                Object.Destroy(_group);
+        }
+    }
 
     internal static string Text(string chinese, string english)
     {
@@ -138,11 +194,37 @@ internal sealed class PortPickerUi
             _mapButton!.gameObject.SetActive(false);
     }
 
-    internal void BeginMap(HashSet<string> candidates)
+    internal bool TryBeginFleetMap(GameObject fleetRoot, GameObject? worldMapWindow, HashSet<string> candidates)
     {
+        if (!fleetRoot || !fleetRoot.activeInHierarchy)
+            return false;
+
+        // 地图窗口可以独立激活时，只记录原先关闭的实例。舰队节点内部的窗口交给原版切页。
+        GameObject? reveal = null;
+        if (worldMapWindow && !worldMapWindow!.activeSelf)
+        {
+            if (worldMapWindow == fleetRoot || worldMapWindow.transform.IsChildOf(fleetRoot.transform))
+                return false;
+            reveal = worldMapWindow;
+        }
+
+        _fleetMap = new FleetMapView(fleetRoot, reveal);
+        _fleetMap.Show();
+        // 至少有一个可交互的候选旗标才保留当前页。失败时先复原界面，再让调用方切页。
+        if (BeginMap(candidates))
+            return true;
+
         EndMap();
+        return false;
+    }
+
+    internal bool HasFleetMap(GameObject root) => _fleetMap?.Matches(root) == true;
+
+    internal bool BeginMap(HashSet<string> candidates)
+    {
         HideEntry();
         var map = CampaignMap.UI;
+        var hasActivePort = false;
         if (map)
         {
             var elements = map.portElements;
@@ -156,6 +238,8 @@ internal sealed class PortPickerUi
                 if (!icon || !icon.PortButton)
                     continue;
 
+                // 按钮状态只用于判断整张地图能否在保留舰队页时使用。标记仍按原版候选 ID 绘制。
+                hasActivePort |= icon.PortButton.isActiveAndEnabled && icon.PortButton.IsInteractable();
                 // FoF/TAF 地图上有些港口只显示旗标。用额外的金色菱形标记避免依赖港口原图和颜色。
                 // 标记跟随原始图标定位与缩放，并将点击留给下方的原版港口按钮。
                 var anchor = icon.Flag && icon.Flag.enabled ? icon.Flag.transform : icon.PortButton.transform;
@@ -178,6 +262,7 @@ internal sealed class PortPickerUi
         }
 
         SetStatus(Text("点击高亮港口 · Esc 返回", "Select a highlighted port · Esc to return"));
+        return hasActivePort;
     }
 
     internal void SetStatus(string message)
@@ -206,6 +291,10 @@ internal sealed class PortPickerUi
 
     internal void EndMap()
     {
+        // 先交还界面快照。提交、取消和异常都可复用这段清理，重复调用时快照只复原一次。
+        var fleetMap = _fleetMap;
+        _fleetMap = null;
+        fleetMap?.Restore();
         foreach (var marker in _markers)
         {
             if (!marker)

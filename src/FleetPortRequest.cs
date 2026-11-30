@@ -75,9 +75,10 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
         Operation == other.Operation && SourceShipId == other.SourceShipId && ShipCount == other.ShipCount
         && SelectedShips.SequenceEqual(other.SelectedShips) && OriginPortId == other.OriginPortId;
 
-    internal bool RestoreSelection(CampaignFleetWindow fleet, out FleetWindow_ShipElementUI? source)
+    internal bool PrepareSelection(CampaignFleetWindow fleet, bool keepCurrentSelection, out FleetWindow_ShipElementUI? source)
     {
-        // CampaignFleetWindow.Show 会清空选中行。界面可能也已重建，应按 GUID 查当前行。
+        // 原版切页会清空选中行，面板也可能重建。每次都从当前舰队查找 GUID 对应的行。
+        // 发起按钮的行要单独解析。直接点击单艘在建舰时，选中列表可能为空。
         source = null;
         var lookup = new Dictionary<string, FleetWindow_ShipElementUI>(StringComparer.Ordinal);
         var rows = fleet.fleetUiByShip.GetEnumerator();
@@ -101,10 +102,24 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
         if (SourceShipId != null && !lookup.TryGetValue(SourceShipId, out source))
             return false;
 
+        var selected = fleet.selectedElements;
+        if (keepCurrentSelection)
+        {
+            // 保留原面板时，逐项确认选中行及顺序。原版多舰回调会使用实时选中列表。
+            // 缺少或改变任一行都会终止请求。通过校验后可直接复用选择，省掉额外刷新。
+            if (selected.Count != selection.Count)
+                return false;
+            for (var index = 0; index < selected.Count; index++)
+            {
+                if (selected[index] != selection[index])
+                    return false;
+            }
+            return true;
+        }
+
         // 刷新新旧所选舰船的并集，让原版同时恢复应高亮的行和撤销已取消选择的行。
         var changed = new GameShips();
         var refreshed = new HashSet<string>(StringComparer.Ordinal);
-        var selected = fleet.selectedElements;
         for (var index = 0; index < selected.Count; index++)
         {
             var row = selected[index];
