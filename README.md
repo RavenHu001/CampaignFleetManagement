@@ -4,17 +4,15 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。它在舰队的港口选择列表中
 
 ## 下载与安装
 
-[CampaignFleetManagement.dll（v0.1.2）](release/CampaignFleetManagement.dll) · [随包使用说明](release/使用说明.txt)
+[v0.1.4 ZIP](release/CampaignFleetManagement-v0.1.4.zip) · [v0.1.4 DLL](release/CampaignFleetManagement.dll) · [使用说明](release/使用说明.txt)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
-2. 下载上面的 DLL，放入游戏根目录的 `Mods` 文件夹。更新时，关闭游戏并替换已有的同名 DLL。
+2. 下载 ZIP 并解压，将其中的 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。也可以直接下载 DLL。更新时，关闭游戏并替换已有的同名 DLL。
 3. 启动游戏。游戏目录下的 `MelonLoader/Latest.log` 出现 `Fleet port selection hooks installed.` 即表示补丁已加载。
 
-项目基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。v0.1.2 发布包在 FoF 1.1.0 与 TAF 3.21.1 环境验证。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
+v0.1.4 基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3，在 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41 环境通过验证。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
 ## 游戏内使用
-
-以下操作按当前源码 v0.1.4 说明，安装用 DLL 可从源码构建。
 
 1. 进入战役的「舰队」页。单艘在建舰可直接点该行的「Select Port」。批量指定完工港时，先选中在建舰，再点其中一行的港口按钮。已服役舰选择一艘，再点「更改港口」。
 2. 在原版弹窗中点 **「在地图上选」**。地图上带金色菱形的港口是本次可用目标，可以用滚轮缩放、按住左键拖动地图查找。
