@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Il2Cpp;
+
+namespace CampaignFleetManagement;
+
+internal sealed partial class StandingFleetController
+{
+    private Dictionary<string, DeferredMove> _orders = new();
+    internal DeferredMove? OrderFor(string id) => _orders.GetValueOrDefault(id);
+
+    internal bool ToggleRepairReturn(string fleetId) => Change(() =>
+    {
+        var fleet = _roster.Find(fleetId) ?? throw new InvalidOperationException("舰队已解散。");
+        fleet.ReturnAfterRepair = !fleet.ReturnAfterRepair;
+        if (!fleet.ReturnAfterRepair)
+            foreach (var (id, order) in _orders.ToArray())
+                if (order.RepairReturn && order.FleetId == fleetId) CancelRepairOrder(id);
+        return fleet.ReturnAfterRepair ? "已开启修后自动归队。" : "已关闭修后自动归队。";
+    });
+
+    private void CancelRepairOrder(string id)
+    {
+        _orders.Remove(id);
+        Revision++;
+    }
+
+    internal bool CancelOrder(string id) => Change(() =>
+        _orders.Remove(id) ? "已撤销该舰待令。" : "该舰已没有待令。");
+
+    internal bool CancelFleetOrder(string fleetId) => Change(() =>
+    {
+        var fleet = _roster.Find(fleetId) ?? throw new InvalidOperationException("舰队已解散。");
+        fleet.ReturnTarget = null;
+        foreach (var (id, order) in _orders.ToArray())
+            if ((order.WholeFleet || order.RepairReturn) && order.FleetId == fleetId) _orders.Remove(id);
+        return "已撤销整队目标及其待令。";
+    });
+
+    private void RemoveDepartedOrders()
+    {
+        foreach (var (id, order) in _orders.ToArray())
+            if (!Catalog.Vessels.ContainsKey(id) || ((order.WholeFleet || order.RepairReturn) && OwnerOf(id) != order.FleetId))
+            {
+                _orders.Remove(id);
+                Revision++;
+            }
+    }
+
+    private void SetWaiting(string id, string reason, bool blocked)
+    {
+        var order = _orders[id];
+        if (order.Reason == reason && order.NeedsNewOrder == blocked) return;
+        _orders[id] = order with { Reason = reason, NeedsNewOrder = blocked };
+        Revision++;
+    }
+
+    // 仅由战役稳定后的低频刷新调用。以当前归属和位置组批，单舰显式令随舰，
+    // 整队派生的待令在成员转隶时作废。成功派发只更新各舰航程，不回写整队目标。
+    private void ProcessDeferredMoves()
+    {
+        if (_orders.Count == 0 || !CampaignMap.Instance || !CampaignMap.CanMoveShips(G.ui.GetPlayer())) return;
+        RemoveDepartedOrders();
+        // 修后归队只引用当前舰队目标。失效或转隶的命令不得被新舰队继承。
+        foreach (var (id, order) in _orders.Where(e => e.Value.RepairReturn).ToArray())
+        {
+            var fleet = _roster.Find(order.FleetId!);
+            if (fleet?.ReturnAfterRepair != true || fleet.ReturnTarget == null)
+                CancelRepairOrder(id);
+            else if (order.Destination != fleet.ReturnTarget)
+            {
+                _orders[id] = order with { Destination = fleet.ReturnTarget, NeedsNewOrder = false };
+                Revision++;
+            }
+        }
+        var batches = _orders.Where(entry => !entry.Value.NeedsNewOrder)
+            .GroupBy(entry => (Fleet: OwnerOf(entry.Key), entry.Value.Destination, FleetDirected: entry.Value.WholeFleet || entry.Value.RepairReturn)).ToArray();
+        foreach (var batch in batches)
+        {
+            var (fleetId, destination, whole) = batch.Key;
+            var ids = batch.Select(entry => entry.Key).ToArray();
+            try
+            {
+                var routes = new List<Route>();
+                var preview = PlanDeparture(fleetId, ids, destination, routes, automatic: true);
+                foreach (var deferred in preview.Batches.Where(b => b.Action == MovementAction.Wait))
+                    foreach (var id in deferred.Members) SetWaiting(id, deferred.Reason!, false);
+                foreach (var (id, reason) in preview.Rejected) SetWaiting(id, reason, true);
+                var accepted = ExecuteRoutes(preview, routes, out var errors);
+                RecordExecution(fleetId == null ? null : _roster.Find(fleetId), destination, whole, accepted);
+                foreach (var route in routes)
+                    foreach (var ship in route.Source.Ships)
+                        if (_orders.ContainsKey(ship.id.ToString())) SetWaiting(ship.id.ToString(), "原版未接受派令", true);
+                if (accepted.Count > 0 || errors.Count > 0)
+                    Report($"已执行 {accepted.Count} 艘舰的待令。" + string.Join(" · ", errors));
+            }
+            catch (Exception error)
+            {
+                foreach (var id in ids)
+                    if (_orders.ContainsKey(id)) SetWaiting(id, error.Message, true);
+                Report("待令需重新核对：" + error.Message);
+            }
+        }
+    }
+}
