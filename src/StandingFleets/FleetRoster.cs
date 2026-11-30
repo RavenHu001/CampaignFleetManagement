@@ -36,8 +36,7 @@ internal sealed class FleetRoster
 
     internal void Restore(StandingFleet[] saved)
     {
-        // 先完整检查后替换，防止损坏的 JSON 前半段把舰艇编进两支队。保留空舰队；旧档的旗舰空缺
-        // 要等舰艇目录恢复后再按吨位补任。
+        // 先完整检查后替换，防止损坏的 JSON 前半段把舰艇编进两支队。只有空舰队可以没有旗舰。
         var fleetIds = new HashSet<string>();
         var vesselIds = new HashSet<string>();
         foreach (var fleet in saved)
@@ -45,7 +44,7 @@ internal sealed class FleetRoster
             if (fleet == null || !ValidId(fleet.Id) || !fleetIds.Add(fleet.Id)
                 || string.IsNullOrWhiteSpace(fleet.Name) || fleet.Members == null
                 || fleet.Members.Any(id => !ValidId(id) || !vesselIds.Add(id))
-                || (fleet.Flagship != null && !fleet.Members.Contains(fleet.Flagship)))
+                || (fleet.Flagship == null ? fleet.Members.Count != 0 : !fleet.Members.Contains(fleet.Flagship)))
                 throw new InvalidDataException("舰队名册包含无效的编号、重复归属或职务。");
         }
         _fleets.Clear();
@@ -169,8 +168,7 @@ internal sealed class FleetRoster
         bool changed = false;
         foreach (var fleet in _fleets)
         {
-            if (fleet.Members.RemoveAll(id => !catalog.Vessels.ContainsKey(id)) == 0
-                && (fleet.Flagship != null || fleet.Members.Count == 0))
+            if (fleet.Members.RemoveAll(id => !catalog.Vessels.ContainsKey(id)) == 0)
                 continue;
             changed = true;
             UpdateOfficers(fleet, catalog, previous, notices);
@@ -181,14 +179,12 @@ internal sealed class FleetRoster
     private static void UpdateOfficers(StandingFleet fleet, VesselCatalog catalog,
         IReadOnlyDictionary<string, FleetVessel>? previous, List<string>? notices)
     {
-        if (fleet.Flagship != null && fleet.Members.Contains(fleet.Flagship))
+        if (fleet.Flagship == null || fleet.Members.Contains(fleet.Flagship))
             return;
         var title = fleet.IsSubmarine ? "指挥艇" : "旗舰";
-        var outgoing = fleet.Flagship != null && previous != null && previous.TryGetValue(fleet.Flagship, out var former) ? former.Name : title;
-        bool fillingVacancy = fleet.Flagship == null;
+        var outgoing = previous != null && previous.TryGetValue(fleet.Flagship, out var former) ? former.Name : title;
         var successor = LargestMember(fleet, catalog);
         fleet.Flagship = successor;
-        if (fillingVacancy) return; // 旧档中主动撤职留下的空缺，在目录恢复后补任。
         notices?.Add(successor == null ? $"「{fleet.Name}」的{outgoing}离队，{title}空缺。"
             : $"「{fleet.Name}」的{outgoing}离队，由 {catalog.Vessels[successor].Name} 接任{title}。");
     }
