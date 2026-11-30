@@ -27,7 +27,7 @@ internal sealed class PortPickerUi
     private float _hideStatusAt;
     private FleetMapView? _fleetMap;
 
-    // 临时显示地图期间的界面快照。舰队根节点保持激活，原版保留选中行和滚动位置。
+    // 临时显示地图期间的界面快照。舰队页或潜艇页的根节点保持激活，原版保留选中行和滚动位置。
     private sealed class FleetMapView
     {
         private readonly GameObject _fleetRoot;
@@ -199,7 +199,7 @@ internal sealed class PortPickerUi
         if (!fleetRoot || !fleetRoot.activeInHierarchy)
             return false;
 
-        // 地图窗口可以独立激活时，只记录原先关闭的实例。舰队节点内部的窗口交给原版切页。
+        // 地图窗口可以独立激活时，只记录原先关闭的实例。来源页节点内部的窗口交给原版切页。
         GameObject? reveal = null;
         if (worldMapWindow && !worldMapWindow!.activeSelf)
         {

@@ -4,7 +4,7 @@ using Il2Cpp;
 
 namespace CampaignFleetManagement;
 
-/// <summary>让保留舰队页的选港会话复用现有的战役镜头输入。</summary>
+/// <summary>让保留舰队页或潜艇页的选港会话复用现有的战役镜头输入。</summary>
 internal static class FleetMapCameraPatches
 {
     [ThreadStatic]
@@ -32,7 +32,7 @@ internal static class FleetMapCameraPatches
         _allowMapInput = Mod.Instance?.Picker.IsRetainedMapActive == true;
     }
 
-    // 只在同步镜头更新期间调整此查询。实际 UI 状态仍是 WorldFleet，其他更新按原状态工作。
+    // 只在同步镜头更新期间调整此查询。实际 UI 状态仍是来源页签，其他更新按原状态工作。
     // Finalizer 同时覆盖原版被跳过和镜头代码抛出异常的情形，并保留外层嵌套调用的上下文。
     private static void EndCameraUpdate(bool __state) => _allowMapInput = __state;
 

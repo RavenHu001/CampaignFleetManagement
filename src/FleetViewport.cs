@@ -7,61 +7,84 @@ using UnityEngine.UI;
 
 namespace CampaignFleetManagement;
 
-/// <summary>只控制原版舰船行的可见范围。行实例、内容更新和选择仍由游戏管理。</summary>
+/// <summary>控制舰队页和潜艇页的行激活范围。行实例、内容更新和选择由原版管理。</summary>
 internal sealed class FleetViewport
 {
     // 滚动边缘预留两行。视口完全容纳列表时仍按原版激活所有行。
     private const int BufferRows = 2;
     private readonly Mod _mod;
+    private readonly GameManager.UIState _page;
     private View? _view;
-    private CampaignFleetWindow? _unsupported;
+    private BaseWindowUI? _unsupported;
 
-    internal FleetViewport(Mod mod) => _mod = mod;
+    internal FleetViewport(Mod mod, GameManager.UIState page)
+    {
+        _mod = mod;
+        _page = page;
+    }
 
-    private static CampaignFleetWindow? CurrentFleet()
+    private static bool InCampaign()
     {
         var manager = GameManager.Instance;
         return manager && manager.CurrentState == GameManager.GameState.World
-            && manager.CurrentStateUI == GameManager.UIState.WorldFleet
-            && !GameManager.IsLoading && !GameManager.IsLoadingScreenActive
-            ? G.ui?.FleetWindow : null;
+            && !GameManager.IsLoading && !GameManager.IsLoadingScreenActive;
     }
 
-    internal void BeforeShow(CampaignFleetWindow fleet)
+    // 舰队页和潜艇页各维护一个视口实例。只在对应的原版页签处于战役状态时接管布局。
+    private BaseWindowUI? CurrentWindow() => InCampaign() && GameManager.Instance.CurrentStateUI == _page
+        ? FleetList.GetWindow(_page) : null;
+
+    private static GameObject? ScrollObject(BaseWindowUI window) => window switch
     {
-        if (_mod.ProbeOnly || CurrentFleet() != fleet)
+        CampaignFleetWindow fleet => fleet.FleetScroll,
+        CampaignSubmarineWindow submarines => submarines.Scroll,
+        _ => null
+    };
+
+    internal void BeforeShow(BaseWindowUI window)
+    {
+        if (_mod.ProbeOnly || CurrentWindow() != window)
             return;
 
         // 父节点仍关闭。屏幕外的行此时停用，可省掉原版 Show 激活整棵层级时的开销。
         _unsupported = null;
-        Synchronize(fleet);
+        Synchronize(window);
     }
 
-    internal void RowsChanged(CampaignFleetWindow fleet)
+    internal void RowsChanged(BaseWindowUI window)
     {
         // 原版可在一帧内先刷新多行再排序。先标脏，等滚动通知或 LateUpdate 统一读取最终顺序。
-        if (_view?.Fleet == fleet)
+        if (_view?.Window == window)
             _view.MarkRowsChanged();
     }
 
-    internal void Release(CampaignFleetWindow fleet)
+    internal void SubmarinesRefreshed(CampaignSubmarineWindow window)
     {
-        if (_view?.Fleet == fleet)
+        RowsChanged(window);
+        // 潜艇 Show 在切换战役或国家后会先释放旧行，在 Refresh 里创建新行，再激活根节点。
+        // Refresh Postfix 是首批新行随根节点激活前的最后一次裁剪机会。开页后的刷新合并到下一次同步。
+        if (!_mod.ProbeOnly && CurrentWindow() == window && window.Root && !window.Root.activeSelf)
+            Synchronize(window);
+    }
+
+    internal void Release(BaseWindowUI window)
+    {
+        if (_view?.Window == window)
             Reset();
-        if (_unsupported == fleet)
+        if (_unsupported == window)
             _unsupported = null;
     }
 
     internal void Update()
     {
-        var fleet = _mod.ProbeOnly ? null : CurrentFleet();
-        if (fleet == null || !fleet || !fleet.IsActive)
+        var window = _mod.ProbeOnly ? null : CurrentWindow();
+        // 两个原版窗口的 IsActive 均读取 Root.activeSelf。选港的透明面板依然需要维护其可见行。
+        if (!window || FleetList.GetRoot(window!)?.activeSelf != true)
         {
             // 页签点击会先改状态，下次原版界面刷新才隐藏列表。等 Hide 或设计页隐藏列表后再恢复屏幕外行。
-            if (!_mod.ProbeOnly && _view?.Fleet is { } closing && closing && closing == G.ui?.FleetWindow
-                && GameManager.Instance?.CurrentState == GameManager.GameState.World
-                && !GameManager.IsLoading && !GameManager.IsLoadingScreenActive
-                && closing.FleetScroll && closing.FleetScroll.activeInHierarchy)
+            if (!_mod.ProbeOnly && _view?.Window is { } closing && closing
+                && InCampaign() && closing == FleetList.GetWindow(_page)
+                && ScrollObject(closing)?.activeInHierarchy == true)
                 return;
 
             Reset();
@@ -70,40 +93,40 @@ internal sealed class FleetViewport
         }
 
         // 设计页复用同一个原版窗口。返回舰队页时窗口可能已激活，因而不会再调用 Show。
-        if (_unsupported != fleet)
-            Synchronize(fleet);
+        if (_unsupported != window)
+            Synchronize(window!);
     }
 
-    private void Scrolled(CampaignFleetWindow fleet)
+    private void Scrolled(BaseWindowUI window)
     {
-        if (!_mod.ProbeOnly && _view?.Fleet == fleet && CurrentFleet() == fleet)
-            Synchronize(fleet);
+        if (!_mod.ProbeOnly && _view?.Window == window && CurrentWindow() == window)
+            Synchronize(window);
     }
 
-    private void Synchronize(CampaignFleetWindow fleet)
+    private void Synchronize(BaseWindowUI window)
     {
         try
         {
-            if (_view?.Fleet != fleet)
+            if (_view?.Window != window)
             {
                 Reset();
-                _view = View.TryCreate(this, fleet);
+                _view = View.TryCreate(this, window);
             }
             if (_view == null || !_view.Synchronize())
-                DisableFor(fleet);
+                DisableFor(window);
         }
         catch (Exception error)
         {
-            DisableFor(fleet);
-            _mod.LoggerInstance.Warning($"Fleet viewport reverted to the original layout: {error}");
+            DisableFor(window);
+            _mod.LoggerInstance.Warning($"Viewport for {_page} reverted to the original layout: {error}");
         }
     }
 
-    private void DisableFor(CampaignFleetWindow fleet)
+    private void DisableFor(BaseWindowUI window)
     {
         // 当前布局不满足等高行条件或已被别的 Mod 接管时，清掉本 Mod 的状态。下一次 Show 再探测。
         Reset();
-        _unsupported = fleet;
+        _unsupported = window;
     }
 
     internal void Reset()
@@ -113,19 +136,19 @@ internal sealed class FleetViewport
         view?.Restore();
     }
 
-    // 回退切页可能让发起选港的行滚出视口。同步调用原版按钮期间借用这一行，提交前后保持显示范围。
-    internal bool WakeForPortAction(CampaignFleetWindow fleet, FleetWindow_ShipElementUI? row) =>
-        row != null && row && _view?.Fleet == fleet && _view.WakeRow(row.gameObject);
+    // 切页或界面刷新后，发起选港的行可能已在视口外。同步调用原版按钮时只唤醒由本视口停用的行。
+    internal bool WakeForPortAction(BaseWindowUI window, FleetWindow_ShipElementUI? row) =>
+        row != null && row && _view?.Window == window && _view.WakeRow(row.gameObject);
 
-    internal void EndPortAction(CampaignFleetWindow fleet, FleetWindow_ShipElementUI row)
+    internal void EndPortAction(BaseWindowUI window, FleetWindow_ShipElementUI row)
     {
-        if (row && _view?.Fleet == fleet)
+        if (row && _view?.Window == window)
             _view.SleepRow(row.gameObject);
     }
 
     private sealed class View
     {
-        internal CampaignFleetWindow Fleet { get; }
+        internal BaseWindowUI Window { get; }
         private readonly ScrollRect _scroll;
         private readonly RectTransform _content;
         private readonly RectTransform _viewport;
@@ -146,34 +169,40 @@ internal sealed class FleetViewport
         // 改行状态或布局时 Unity 可能同步发出滚动通知。期间沿用正在应用的范围。
         private bool _applying;
 
-        private View(FleetViewport owner, CampaignFleetWindow fleet, ScrollRect scroll, RectTransform content,
+        private View(FleetViewport owner, BaseWindowUI window, ScrollRect scroll, RectTransform content,
             RectTransform viewport, VerticalLayoutGroup layout, ContentSizeFitter fitter)
         {
-            Fleet = fleet;
+            Window = window;
             _scroll = scroll;
             _content = content;
             _viewport = viewport;
             _layout = layout;
             _fitter = fitter;
             _padding = _originalPadding = layout.padding;
-            _onScroll = (UnityAction<Vector2>)(Action<Vector2>)(_ => owner.Scrolled(fleet));
+            _onScroll = (UnityAction<Vector2>)(Action<Vector2>)(_ => owner.Scrolled(window));
             _scroll.onValueChanged.AddListener(_onScroll);
         }
 
-        internal static View? TryCreate(FleetViewport owner, CampaignFleetWindow fleet)
+        internal static View? TryCreate(FleetViewport owner, BaseWindowUI window)
         {
-            // 原版舰队页的滚动内容是舰船行的直接父节点，设计页有自己的 ScrollRect。
-            // 只有纵向布局和首选高度适配器配合时，替换首尾 padding 才能代表离屏行。
-            var scrollObject = fleet.FleetScroll;
-            var scroll = scrollObject ? scrollObject.GetComponentInChildren<ScrollRect>(true) : null;
+            // 两页的滚动内容都直接包含原版舰艇行。舰队设计页另有 ScrollRect。
+            // 校验内容节点和纵向布局后，才能用首尾 padding 代表离屏行。SumbarineRoot 是原版字段名。
+            var scrollObject = ScrollObject(window);
+            var scroll = scrollObject ? scrollObject!.GetComponentInChildren<ScrollRect>(true) : null;
             var content = scroll && scroll!.vertical ? scroll.content : null;
-            if (!content || content != fleet.FleetRoot || !scroll!.viewport)
+            Transform? rowParent = window switch
+            {
+                CampaignFleetWindow fleet => fleet.FleetRoot,
+                CampaignSubmarineWindow submarines => submarines.SumbarineRoot,
+                _ => null
+            };
+            if (!content || content != rowParent || !scroll!.viewport)
                 return null;
 
             var layout = content!.GetComponent<VerticalLayoutGroup>();
             var fitter = content.GetComponent<ContentSizeFitter>();
             return layout && fitter && layout.padding != null
-                ? new View(owner, fleet, scroll, content, scroll.viewport, layout, fitter)
+                ? new View(owner, window, scroll, content, scroll.viewport, layout, fitter)
                 : null;
         }
 
@@ -183,7 +212,7 @@ internal sealed class FleetViewport
         {
             if (_applying)
                 return true;
-            if (!Fleet || !_scroll || !_content || !_viewport || !_layout || !_fitter
+            if (!Window || !_scroll || !_content || !_viewport || !_layout || !_fitter
                 || !_layout.enabled || !_fitter.enabled || _scroll.content != _content || _scroll.viewport != _viewport
                 || !_scroll.vertical || _fitter.verticalFit != ContentSizeFitter.FitMode.PreferredSize
                 || _layout.padding.Pointer != _padding.Pointer)
@@ -257,10 +286,8 @@ internal sealed class FleetViewport
         {
             _rows.Clear();
             var nativeRows = new HashSet<GameObject>();
-            var iterator = Fleet.fleetUiByShip.GetEnumerator();
-            while (iterator.MoveNext())
+            foreach (var row in FleetList.Rows(Window))
             {
-                var row = iterator.Current.Value;
                 if (!row)
                     continue;
                 var item = row.gameObject;

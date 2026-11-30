@@ -9,7 +9,7 @@ using OptionNames = Il2CppSystem.Collections.Generic.List<string>;
 
 namespace CampaignFleetManagement;
 
-/// <summary>将原版舰队弹窗和地图点击接到选港流程，保留普通战役操作的入口。</summary>
+/// <summary>将舰队与潜艇的原版弹窗及地图点击接到选港流程，保留普通战役操作的入口。</summary>
 internal static class PortSelectionPatches
 {
     private static bool _loggedMapClick;
@@ -45,14 +45,26 @@ internal static class PortSelectionPatches
 
         try
         {
-            var fleet = G.ui?.FleetWindow;
-            // 只有舰队页使用的这个弹窗实例可以发起选港。操作类型还需由原版回调验证。
-            if (fleet == null || !fleet || fleet.SelectionWindow != __instance)
+            var ui = G.ui;
+            var fleet = ui?.FleetWindow;
+            var submarines = ui?.SubmarineWindow;
+            // 先限定原版面板的弹窗实例，再由当前页和确认回调区分操作。
+            if ((!fleet || fleet!.SelectionWindow != __instance)
+                && (!submarines || submarines!.SelectionWindow != __instance))
                 return;
 
-            var request = __1 == null || __2 == null || __4 == null ? null : FleetPortRequest.Capture(fleet, __2, __1, __4);
+            // 原版共用弹窗也显示角色和建造类型。仍向会话报告这些弹窗，以清掉上一次的地图入口。
+            FleetPortRequest? request = null;
+            if (__1 != null && __2 != null && __4 != null)
+            {
+                var page = GameManager.Instance?.CurrentStateUI;
+                if (page == GameManager.UIState.WorldFleet && fleet && fleet!.SelectionWindow == __instance)
+                    request = FleetPortRequest.Capture(fleet, __2, __1, __4);
+                else if (page == GameManager.UIState.WorldSubmarines && submarines && submarines!.SelectionWindow == __instance)
+                    request = FleetPortRequest.Capture(submarines, __2, __1, __4);
+            }
             if (request != null)
-                mod.Probe($"Popup {request.Operation}: {request.CandidatePorts.Count} port(s), {request.ShipCount} affected ship(s), {request.SelectedShips.Length} selected row(s).");
+                mod.Probe($"Popup {request.Operation}: {request.CandidatePorts.Count} port(s), {request.VesselCount} affected vessel(s), {request.SelectedVessels.Length} selected row(s).");
             mod.Picker.ObservePopup(__instance, request);
         }
         catch (Exception error)
@@ -110,7 +122,7 @@ internal static class PortSelectionPatches
         }
     }
 
-    // 战役地图还有独立的世界坐标派令入口。由选港会话决定是否拦截，因此保留舰队页时也受保护。
+    // 战役地图还有独立的世界坐标派令入口。由选港会话决定是否拦截，覆盖保留来源页和实际切页两条路径。
     // 镜头拖拽和缩放走游戏已有的输入处理。
     private static bool BeforeWorldClick() => Mod.Instance?.Picker.IsPickingOnMap != true;
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Il2Cpp;
 using GameAction = Il2CppSystem.Action<int>;
+using GameRows = Il2CppSystem.Collections.Generic.List<Il2Cpp.FleetWindow_ShipElementUI>;
 using GameShips = Il2CppSystem.Collections.Generic.List<Il2Cpp.Ship>;
 using OptionNames = Il2CppSystem.Collections.Generic.List<string>;
 using PortOptions = Il2CppSystem.Collections.Generic.Dictionary<string, Il2Cpp.PortElement>;
@@ -12,13 +13,18 @@ namespace CampaignFleetManagement;
 internal enum PortOperation
 {
     Construction,
-    Transfer
+    Transfer,
+    SubmarineConstruction
 }
 
-/// <summary>保存切图前的选港意图。跨页面保存舰船与港口 ID，返回后从当前界面重新查找对象。</summary>
-internal sealed record FleetPortRequest(PortOperation Operation, string? SourceShipId, string[] SelectedShips,
-    int ShipCount, string? OriginPortId, HashSet<string> CandidatePorts)
+/// <summary>保存进入地图前的选港意图。返回来源页后，按舰艇与港口 ID 查找当前原版对象。</summary>
+internal sealed record FleetPortRequest(PortOperation Operation, string? SourceVesselId, string[] SelectedVessels,
+    int VesselCount, string? OriginPortId, HashSet<string> CandidatePorts, string[]? BatchSubmarineIds = null)
 {
+    // 选中行可能为空。由原版回调识别出的操作类型决定返回哪一页。
+    internal GameManager.UIState Page => Operation == PortOperation.SubmarineConstruction
+        ? GameManager.UIState.WorldSubmarines : GameManager.UIState.WorldFleet;
+
     internal static FleetPortRequest? Capture(CampaignFleetWindow fleet, GameAction callback,
         OptionNames options, PortOptions ports)
     {
@@ -33,19 +39,10 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
             return null;
 
         // 保留原版选中行的顺序。返回后同样的选择才能用来重新生成该次选港弹窗。
-        var selectedIds = new string[selected.Count];
-        for (var index = 0; index < selected.Count; index++)
-            selectedIds[index] = ShipId(selected[index].CurrentShip);
-
-        // 以原版 Show 收到的港口选项为准。单舰换港沿用原版容量筛选，在建舰沿用原版完工港列表。
-        // 实际吨位保留在原版标签中。
-        // Unity 按钮的状态还受弹窗和布局影响。候选按选项与港口映射绑定，不按按钮状态推断。
-        var candidates = new HashSet<string>(StringComparer.Ordinal);
-        for (var index = 0; index < options.Count; index++)
-        {
-            if (ports.TryGetValue(options[index], out var port) && port && !string.IsNullOrEmpty(port.Id))
-                candidates.Add(port.Id);
-        }
+        var selectedIds = ReadSelection(selected, submarines: false);
+        if (selectedIds == null)
+            return null;
+        var candidates = ReadCandidates(options, ports);
 
         if (construction != null)
         {
@@ -56,7 +53,7 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
 
             // 直接点击在建舰行的按钮时，闭包的 shipsCount 可以为 0。
             // 原版确认按单舰分支处理，操作对象是发起按钮所属的舰船。
-            return new FleetPortRequest(PortOperation.Construction, ShipId(source), selectedIds,
+            return new FleetPortRequest(PortOperation.Construction, source.id.ToString(), selectedIds,
                 Math.Max(1, construction.shipsCount), null, candidates);
         }
 
@@ -65,34 +62,104 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
             return null;
 
         var entry = ships.Current;
-        if (!entry.Key || !entry.Value || ShipId(entry.Key) != selectedIds[0])
+        if (!entry.Key || !entry.Value || entry.Key.id.ToString() != selectedIds[0])
             return null;
 
         return new FleetPortRequest(PortOperation.Transfer, null, selectedIds, 1, entry.Value.Id, candidates);
     }
 
+    internal static FleetPortRequest? Capture(CampaignSubmarineWindow window, GameAction callback,
+        OptionNames options, PortOptions ports)
+    {
+        // 潜艇的 PortSelectionButton 通过 RefreshUI 的 b__7 打开完工港弹窗，29_3 保存确认回调所需数据。
+        // 建造类型、角色等其他弹窗共用同一窗口。识别确认回调后才能读取发起艇和原版批次数量。
+        var construction = callback.Target?.TryCast<CampaignSubmarineWindow.__c__DisplayClass29_3>();
+        var source = construction?.field_Public___c__DisplayClass29_0_0?.submarine;
+        if (construction == null || !source || !source!.isBuilding || source.VesselBuildingSelectedLocation)
+            return null;
+
+        var selected = window.selectedElements;
+        var selectedIds = ReadSelection(selected, submarines: true);
+        if (selectedIds == null)
+            return null;
+        // SelectedVessels 保存所有高亮行，用于恢复选择。批量提交还要核对其中实际会被分港的艇。
+        var nativeCount = construction.submarinesCount;
+        string[]? batchIds = null;
+        if (nativeCount > 1)
+        {
+            // 原版确认实时遍历所选艇，只给驻港和完工港都为空的艇分配。记录这批 GUID，
+            // 防止在地图期间发生状态变化时，仅因新旧数量相同而接受了不同的批次。
+            var eligible = new List<string>(nativeCount);
+            for (var index = 0; index < selected.Count; index++)
+            {
+                var submarine = selected[index].CurrentSubmarine;
+                if (!submarine.PortLocation && !submarine.VesselBuildingSelectedLocation)
+                    eligible.Add(submarine.id.ToString());
+            }
+            if (eligible.Count != nativeCount)
+                return null;
+            batchIds = eligible.ToArray();
+        }
+
+        // 原版的 0 或 1 均走发起艇分支，按下某一行的选港按钮时可以没有选中行。
+        return new FleetPortRequest(PortOperation.SubmarineConstruction, source.id.ToString(), selectedIds,
+            Math.Max(1, nativeCount), null, ReadCandidates(options, ports), batchIds);
+    }
+
+    private static string[]? ReadSelection(GameRows selected, bool submarines)
+    {
+        var ids = new string[selected.Count];
+        for (var index = 0; index < selected.Count; index++)
+        {
+            var vessel = Vessel(selected[index], submarines);
+            if (!vessel)
+                return null;
+            ids[index] = vessel!.id.ToString();
+        }
+        return ids;
+    }
+
+    private static HashSet<string> ReadCandidates(OptionNames options, PortOptions ports)
+    {
+        // 潜艇完工港在打开弹窗前已用 GetAllPortsAvailableForWeight 做容量筛选。
+        // 按 Show 收到的选项顺序解析港口 ID。弹窗按钮的可见状态会随滚动和布局变化。
+        var candidates = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < options.Count; index++)
+        {
+            if (ports.TryGetValue(options[index], out var port) && port && !string.IsNullOrEmpty(port.Id))
+                candidates.Add(port.Id);
+        }
+        return candidates;
+    }
+
     // 这里比较派令对象与出发港。可选目的港由重新生成的弹窗单独校验。
     internal bool Matches(FleetPortRequest other) =>
-        Operation == other.Operation && SourceShipId == other.SourceShipId && ShipCount == other.ShipCount
-        && SelectedShips.SequenceEqual(other.SelectedShips) && OriginPortId == other.OriginPortId;
+        Operation == other.Operation && SourceVesselId == other.SourceVesselId && VesselCount == other.VesselCount
+        && SelectedVessels.SequenceEqual(other.SelectedVessels) && OriginPortId == other.OriginPortId
+        && (BatchSubmarineIds ?? Array.Empty<string>()).SequenceEqual(other.BatchSubmarineIds ?? Array.Empty<string>());
 
-    internal bool PrepareSelection(CampaignFleetWindow fleet, bool keepCurrentSelection, out FleetWindow_ShipElementUI? source)
+    internal bool PrepareSelection(BaseWindowUI window, bool keepCurrentSelection, out FleetWindow_ShipElementUI? source)
     {
-        // 原版切页会清空选中行，面板也可能重建。每次都从当前舰队查找 GUID 对应的行。
-        // 发起按钮的行要单独解析。直接点击单艘在建舰时，选中列表可能为空。
+        // 原版切页会清空选中行，面板也可能重建。每次都从当前页面查找 GUID 对应的行。
+        // 发起按钮的行要单独解析。直接点击单舰或单艇的完工港按钮时，选中列表可能为空。
         source = null;
+        var fleet = window as CampaignFleetWindow;
+        var submarines = window as CampaignSubmarineWindow;
+        var selected = submarines?.selectedElements ?? fleet?.selectedElements;
+        if (selected == null || (submarines != null) != (Page == GameManager.UIState.WorldSubmarines))
+            return false;
+
         var lookup = new Dictionary<string, FleetWindow_ShipElementUI>(StringComparer.Ordinal);
-        var rows = fleet.fleetUiByShip.GetEnumerator();
-        while (rows.MoveNext())
+        foreach (var row in FleetList.Rows(window))
         {
-            var row = rows.Current.Value;
-            if (row && row.CurrentShip)
-                lookup[ShipId(row.CurrentShip)] = row;
+            var vessel = Vessel(row, submarines != null);
+            if (vessel)
+                lookup[vessel!.id.ToString()] = row;
         }
 
         // 先验证全部原选中行及发起操作的行，再更新选中列表，避免缺少舰船时部分恢复。
-        var selection = new List<FleetWindow_ShipElementUI>(SelectedShips.Length);
-        foreach (var id in SelectedShips)
+        var selection = new List<FleetWindow_ShipElementUI>(SelectedVessels.Length);
+        foreach (var id in SelectedVessels)
         {
             if (!lookup.TryGetValue(id, out var row))
                 return false;
@@ -100,10 +167,9 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
             selection.Add(row);
         }
 
-        if (SourceShipId != null && !lookup.TryGetValue(SourceShipId, out source))
+        if (SourceVesselId != null && !lookup.TryGetValue(SourceVesselId, out source))
             return false;
 
-        var selected = fleet.selectedElements;
         if (keepCurrentSelection)
         {
             // 保留原面板时，逐项确认选中行及顺序。原版多舰回调会使用实时选中列表。
@@ -119,28 +185,44 @@ internal sealed record FleetPortRequest(PortOperation Operation, string? SourceS
         }
 
         // 刷新新旧所选舰船的并集，让原版同时恢复应高亮的行和撤销已取消选择的行。
-        var changed = new GameShips();
-        var refreshed = new HashSet<string>(StringComparer.Ordinal);
+        var changedRows = new List<FleetWindow_ShipElementUI>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < selected.Count; index++)
         {
             var row = selected[index];
-            if (row && row.CurrentShip && refreshed.Add(ShipId(row.CurrentShip)))
-                changed.Add(row.CurrentShip);
+            var vessel = Vessel(row, submarines != null);
+            if (vessel && seen.Add(vessel!.id.ToString()))
+                changedRows.Add(row);
         }
 
         selected.Clear();
         foreach (var row in selection)
         {
             selected.Add(row);
-            if (refreshed.Add(ShipId(row.CurrentShip)))
-                changed.Add(row.CurrentShip);
+            if (seen.Add(Vessel(row, submarines != null)!.id.ToString()))
+                changedRows.Add(row);
         }
 
-        if (changed.Count > 0)
-            fleet.RefreshAllShipsUi(false, changed);
+        if (submarines != null)
+        {
+            // 同一个原版行可能从字典和选择列表得到不同的托管包装，按艇的 GUID 恢复高亮。
+            foreach (var row in changedRows)
+            {
+                var submarine = row.CurrentSubmarine;
+                submarines.RefreshUI(submarine, Array.IndexOf(SelectedVessels, submarine.id.ToString()) >= 0);
+            }
+        }
+        else if (changedRows.Count > 0)
+        {
+            var changed = new GameShips();
+            foreach (var row in changedRows)
+                changed.Add(row.CurrentShip);
+            fleet!.RefreshAllShipsUi(false, changed);
+        }
 
-        return (SourceShipId == null || source) && selected.Count == SelectedShips.Length;
+        return (SourceVesselId == null || source) && selected.Count == SelectedVessels.Length;
     }
 
-    private static string ShipId(Ship ship) => ship.id.ToString();
+    private static VesselEntity? Vessel(FleetWindow_ShipElementUI row, bool submarines) =>
+        !row ? null : submarines ? row.CurrentSubmarine : row.CurrentShip;
 }
