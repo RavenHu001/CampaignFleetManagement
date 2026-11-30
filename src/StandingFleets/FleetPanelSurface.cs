@@ -8,14 +8,17 @@ using Object = UnityEngine.Object;
 namespace CampaignFleetManagement;
 
 /// <summary>大地图舰队栏的 UGUI 控件。所有尺寸使用 1920×1080 参考画布上的左上角坐标。</summary>
-internal sealed class FleetPanelSurface
+internal sealed partial class FleetPanelSurface
 {
     internal const float Width = 1920, Height = 1080;
-    internal static readonly Color Panel = new(.065f, .105f, .14f, .97f);
-    internal static readonly Color Cell = new(.12f, .17f, .22f);
-    internal static readonly Color Active = new(.08f, .34f, .37f);
-    internal static readonly Color Warning = new(.43f, .20f, .16f);
-    internal static readonly Color Ink = new(.92f, .95f, .96f);
+    internal static readonly Color Panel = new(.050f, .090f, .118f, .98f);
+    internal static readonly Color Cell = new(.112f, .166f, .207f);
+    internal static readonly Color Active = new(.058f, .302f, .316f);
+    internal static readonly Color Warning = new(.480f, .192f, .145f);
+    internal static readonly Color Ink = new(.950f, .964f, .952f);
+    internal static readonly Color Muted = new(.695f, .775f, .800f);
+    internal static readonly Color Accent = new(.388f, .860f, .766f);
+    internal static readonly Color Line = new(.252f, .331f, .361f);
     private readonly RectTransform _root;
     private readonly TMP_FontAsset _font;
     private readonly System.Collections.Generic.List<Tile> _tiles = new();
@@ -23,7 +26,18 @@ internal sealed class FleetPanelSurface
     internal readonly TMP_InputField Name, Search;
 
     // 菜单临时收起时保留已分配的行控件。只有第一次打开和超过上次使用量时才创建 Unity 对象。
-    private sealed record Tile(RectTransform Rect, Image Background, TextMeshProUGUI Label);
+    private sealed class Tile
+    {
+        internal readonly RectTransform Rect;
+        internal readonly Image Background;
+        internal TextMeshProUGUI? Label;
+
+        internal Tile(RectTransform rect)
+        {
+            Rect = rect;
+            Background = rect.gameObject.AddComponent<Image>();
+        }
+    }
 
     internal FleetPanelSurface()
     {
@@ -44,7 +58,7 @@ internal sealed class FleetPanelSurface
             scale.matchWidthOrHeight = .5f;
             root.AddComponent<GraphicRaycaster>();
             Name = MakeInput("FleetName", "舰队名称");
-            Search = MakeInput("ShipSearch", "按舰名或舰级查找");
+            Search = MakeInput("ShipSearch", "舰名 / 舰级 / 舰种");
         }
         catch
         {
@@ -118,7 +132,7 @@ internal sealed class FleetPanelSurface
     {
         var rect = Child(_root, name);
         var image = rect.gameObject.AddComponent<Image>();
-        image.color = Cell;
+        image.color = new Color(.165f, .222f, .252f);
         var viewport = Child(rect, "Text Area");
         viewport.anchorMin = Vector2.zero;
         viewport.anchorMax = Vector2.one;
@@ -151,32 +165,47 @@ internal sealed class FleetPanelSurface
     }
 
     internal void Begin() => _used = 0;
-    internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false)
+    internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
+        Color? ink = null, bool raycast = true, bool bold = false)
     {
         if (_used == _tiles.Count)
         {
             var rect = Child(_root, "FleetPanelItem");
-            var image = rect.gameObject.AddComponent<Image>();
-            rect.gameObject.AddComponent<RectMask2D>();
-            _tiles.Add(new Tile(rect, image, AddLabel(rect, "Label")));
+            _tiles.Add(new Tile(rect));
         }
         var tile = _tiles[_used++];
         tile.Rect.gameObject.SetActive(true);
         tile.Rect.SetAsLastSibling();
         Place(tile.Rect, area);
         tile.Background.color = background;
-        tile.Background.raycastTarget = true;
-        tile.Label.fontSize = size;
-        tile.Label.enableAutoSizing = true;
-        tile.Label.fontSizeMin = System.Math.Max(10, size - 3);
-        tile.Label.fontSizeMax = size;
-        tile.Label.alignment = center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
-        tile.Label.text = label;
+        tile.Background.raycastTarget = raycast;
+        // 描边、复选框和状态条只用 Image。某个复用槽首次承载文字时才分配字网格与裁剪器。
+        if (label.Length == 0)
+        {
+            if (tile.Label) tile.Label!.gameObject.SetActive(false);
+            return;
+        }
+        if (!tile.Label)
+        {
+            tile.Rect.gameObject.AddComponent<RectMask2D>();
+            tile.Label = AddLabel(tile.Rect, "Label");
+        }
+        var text = tile.Label!;
+        text.gameObject.SetActive(true);
+        text.color = ink ?? Ink;
+        text.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+        text.fontSize = size;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = System.Math.Max(10, size - 3);
+        text.fontSizeMax = size;
+        text.alignment = center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
+        text.text = label;
     }
 
     internal void End()
     {
         for (int i = _used; i < _tiles.Count; i++) _tiles[i].Rect.gameObject.SetActive(false);
+        KeepDragCardOnTop();
     }
 
     internal static Vector2 Pointer()

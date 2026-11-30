@@ -30,9 +30,42 @@ internal sealed class StandingFleetController
     internal IReadOnlyList<StandingFleet> Fleets => _roster.Fleets;
     internal int Revision { get; private set; }
     internal string Notice { get; private set; } = "";
-    internal bool OwnsPointer => _visible && _panel.OwnsPointer;
-    internal bool EditingText => _visible && _panel.EditingText;
+    // 原版可能在本帧舰队栏更新结束后才打开暂停菜单。输入钩子和提交动作都要读
+    // 当前的菜单状态，不能沿用上一帧的 _visible，否则暂停菜单出现时仍可能调编或移动镜头。
+    internal bool OwnsPointer => _visible && _panel.OwnsPointer && CanUsePanel();
+    internal bool EditingText => _visible && _panel.EditingText && CanUsePanel();
+    internal bool WantsEscape => _visible && _panel.WantsEscape && CanUsePanel();
     internal string? OwnerOf(string vesselId) => _roster.OwnerOf(vesselId);
+    internal string? CheckTransfer(IReadOnlyList<string> ids, string? target) => _roster.CheckTransfer(ids, target, Catalog);
+
+    private bool MapSurfaceAvailable(GameManager manager, Ui ui)
+    {
+        // 暂停菜单仍在 WorldMap 页。ShowPopupMenuBasic 直接设置 isShownPopupMenu；
+        // 存读档和帮助还可由独立窗口接手输入，这些窗口都不加入 AllActivePopup。
+        if (manager.CurrentStateUI != GameManager.UIState.WorldMap || ui.isShownPopupMenu || ui.showHelpTopics
+            || _mod.Picker.IsPickingOnMap || BasePopupWindow.IsAnyPopupActive)
+            return false;
+        var map = ui.WorldMapWindow;
+        var settings = ui.SettingsMenu?.Root;
+        var saveLoad = ui.SaveLoad;
+        return map && map.activeInHierarchy && !(settings && settings!.activeInHierarchy)
+            && !(saveLoad && saveLoad.gameObject.activeInHierarchy);
+    }
+
+    private bool CanUsePanel()
+    {
+        var manager = GameManager.Instance;
+        var ui = G.ui;
+        return manager && manager.CurrentState == GameManager.GameState.World && ui
+            && !GameManager.IsLoading && !GameManager.IsLoadingScreenActive && ui.nextTurnCoroutine == null
+            && MapSurfaceAvailable(manager, ui);
+    }
+
+    internal void HideIfMapBlocked()
+    {
+        if (_visible && !CanUsePanel())
+            Hide();
+    }
 
     // 原版读档协程分帧创建水面舰、潜艇和海上编队。读取附属文件时暂存纯数据，
     // 等世界就绪后一次替换；避免在载入画面因为舰艇还没出现而核销整队。
@@ -63,9 +96,7 @@ internal sealed class StandingFleetController
             return;
         }
 
-        var pageVisible = manager.CurrentStateUI == GameManager.UIState.WorldMap && ui.WorldMapWindow
-            && ui.WorldMapWindow.activeInHierarchy && !_mod.Picker.IsPickingOnMap
-            && BasePopupWindow.AllActivePopup.Count == 0;
+        var pageVisible = MapSurfaceAvailable(manager, ui);
         var needsBind = data.Pointer != _campaign || _pending.HasValue || !_ready;
         if (!needsBind && !pageVisible)
         {
@@ -152,10 +183,8 @@ internal sealed class StandingFleetController
         {
             var ui = G.ui;
             var campaign = CampaignController.Instance;
-            if (!_ready || !_visible || _pending.HasValue || !ui || GameManager.IsLoading
-                || GameManager.IsLoadingScreenActive || ui.nextTurnCoroutine != null
-                || GameManager.Instance?.CurrentStateUI != GameManager.UIState.WorldMap
-                || campaign?.CampaignData?.Pointer != _campaign || _mod.Picker.IsPickingOnMap)
+            if (!_ready || !_visible || _pending.HasValue || !CanUsePanel()
+                || campaign?.CampaignData?.Pointer != _campaign)
                 throw new InvalidOperationException("战役状态已变化，请重新打开名册。");
             var player = ui.GetPlayer();
             if (player == null)
@@ -198,7 +227,7 @@ internal sealed class StandingFleetController
 
     internal bool Locate(string vesselId)
     {
-        if (_visible && _ready && !_pending.HasValue && Catalog.Locate(vesselId))
+        if (_visible && _ready && !_pending.HasValue && CanUsePanel() && Catalog.Locate(vesselId))
             return true;
         Report("当前无法定位该舰。");
         return false;

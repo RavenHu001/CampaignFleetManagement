@@ -72,16 +72,33 @@ internal sealed class FleetRoster
         return fleet;
     }
 
-    internal string Transfer(IReadOnlyList<string> ids, string? destination, VesselCatalog catalog)
+    // 预览与提交共用同一套规则。悬停时只说明结果，松手时按控制器刚刷新的舰况再校验一次。
+    internal string? CheckTransfer(IReadOnlyList<string> ids, string? destination, VesselCatalog catalog)
+    {
+        try
+        {
+            var (_, joining) = PrepareTransfer(ids, destination, catalog);
+            return joining.Length == 0 ? "舰艇已在目标名册中。" : null;
+        }
+        catch (InvalidOperationException error) { return error.Message; }
+    }
+
+    private (StandingFleet? Target, FleetVessel[] Joining) PrepareTransfer(IReadOnlyList<string> ids,
+        string? destination, VesselCatalog catalog)
     {
         var selected = Resolve(ids, catalog);
         var target = destination == null ? null : RequireFleet(destination);
         // 拖到本队的成员已经占用额度，不能重复计入。全选都在目标时是无副作用的操作。
         var joining = selected.Where(vessel => OwnerOf(vessel.Id) != destination).ToArray();
-        if (joining.Length == 0)
-            return "舰艇已在目标名册中。";
-        if (target != null)
+        if (joining.Length != 0 && target != null)
             CheckComposition(target, joining, catalog);
+        return (target, joining);
+    }
+
+    internal string Transfer(IReadOnlyList<string> ids, string? destination, VesselCatalog catalog)
+    {
+        var (target, joining) = PrepareTransfer(ids, destination, catalog);
+        if (joining.Length == 0) return "舰艇已在目标名册中。";
 
         var moved = joining.Select(vessel => vessel.Id).ToHashSet();
         var notices = new List<string>();
