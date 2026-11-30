@@ -55,7 +55,7 @@ v0.1.3 已在地图选港期间保留舰队页，省掉该操作原先触发的�
 
 ### v0.1.4 的 SMS 隔离验证
 
-索引沿用原版舰船行的兄弟顺序。可见范围上下各留 2 行缓冲。原版单行更新也会使范围重新核对，覆盖选择变化等直接更新行的操作。暂借视口外的行执行原版选港按钮后，会恢复该行的显示状态。 [可见行实现](../src/FleetViewport.cs) · [原版界面接入](../src/FleetViewportPatches.cs)
+索引沿用原版舰船行的兄弟顺序。可见范围上下各留 2 行缓冲。原版单行更新也会使范围重新核对，覆盖选择变化等直接更新行的操作。暂借视口外的行执行原版选港按钮后，会恢复该行的显示状态。 [可见行实现](../src/Viewport/FleetViewport.cs) · [原版界面接入](../src/Viewport/FleetViewportPatches.cs)
 
 在同一份 74 行存档中，通过原版世界地图页签和舰队页签往返 12 次。每次开页在视口顶部激活 24 行。点页签到面板就绪的中位数为 **46.95 毫秒**，范围为 45.58–50.94 毫秒。`Show()` 原版调用区间中位数为 9.68 毫秒。滚动测试快速跳过 8 个位置，最长的帧间隔为 49.44 毫秒。
 
@@ -65,9 +65,9 @@ v0.1.3 已在地图选港期间保留舰队页，省掉该操作原先触发的�
 
 ### 潜艇页接入
 
-潜艇页共用可见行算法，并按自己的 `ScrollRect`、行字典和原版兄弟顺序计算范围。视口上下各留 2 行缓冲，用布局留白补回停用行的高度。原版 `Show()` 首次打开页面时可能先重建行，所以也在原版 `Refresh()` 结束、面板根节点尚未激活时计算范围。选择、排序和逐行刷新仍由原版处理。 [可见行实现](../src/FleetViewport.cs) · [潜艇页接入](../src/FleetViewportPatches.cs)
+潜艇页共用可见行算法，并按自己的 `ScrollRect`、行字典和原版兄弟顺序计算范围。视口上下各留 2 行缓冲，用布局留白补回停用行的高度。原版 `Show()` 首次打开页面时可能先重建行，所以也在原版 `Refresh()` 结束、面板根节点尚未激活时计算范围。选择、排序和逐行刷新仍由原版处理。 [可见行实现](../src/Viewport/FleetViewport.cs) · [潜艇页接入](../src/Viewport/FleetViewportPatches.cs)
 
-在建潜艇的完工港弹窗提供地图入口。候选港沿用原版完工港列表，容量筛选由原版执行。点击地图港旗后，Mod 重新打开原版弹窗，核对选中艇、批次和目的港，并调用原版确认。发起艇已滚出视口时，短暂激活该行以调用原版按钮。按 Esc 恢复潜艇页。 [潜艇完工港规则接入](../src/FleetPortRequest.cs)
+在建潜艇的完工港弹窗提供地图入口。候选港沿用原版完工港列表，容量筛选由原版执行。点击地图港旗后，Mod 重新打开原版弹窗，核对选中艇、批次和目的港，并调用原版确认。发起艇已滚出视口时，短暂激活该行以调用原版按钮。按 Esc 恢复潜艇页。 [潜艇完工港规则接入](../src/PortSelection/FleetPortRequest.cs)
 
 在 SMS 隔离存档里保留原有 8 艘潜艇，用原版建造入口增加 24 艘。计时从世界地图触发原版潜艇页签开始，到首次观察到潜艇面板已激活为止。两组交替各打开 12 次，并在面板激活后的第二帧复核行数。
 
@@ -100,7 +100,7 @@ try {
 
 启动后在副本的 `MelonLoader/Latest.log` 确认出现 `Fleet cache probe installed (observation only).`，然后搜索 `[Fleet cache probe]` 查看记录。上面的设置仅传给本次启动的游戏进程。恢复日常游玩或测量实际开页耗时时，重新正常启动游戏即可。默认启动时只读取一次环境变量，只有值为 `1` 才会创建探针并注册 Harmony 补丁。开启后，快照读取、比较和日志写入会增加测量开销。
 
-探针记录 `Ui.Refresh` 请求及实际的 `RefreshCampaignUI` 调度，归并开关页、排序、舰队刷新、整批或部分行刷新，以及 `GetShipCost()` 的调用次数和耗时。独立行刷新单独记录。 [探针实现](../src/FleetRefreshProbe.cs) · [原版接入点](../src/FleetRefreshProbePatches.cs)
+探针记录 `Ui.Refresh` 请求及实际的 `RefreshCampaignUI` 调度，归并开关页、排序、舰队刷新、整批或部分行刷新，以及 `GetShipCost()` 的调用次数和耗时。独立行刷新单独记录。 [探针实现](../src/Diagnostics/FleetRefreshProbe.cs) · [原版接入点](../src/Diagnostics/FleetRefreshProbePatches.cs)
 
 每次照常运行原版刷新。探针以舰船 GUID、当前舰船和行实例关联前一次结果。入参选中标记和采样的舰船状态相同时计为 `predicted`。本次刷新前、刷新后和前次刷新后所采样的行输出都相同才计为 `verified`，其余候选计为 `falseHit`。输出采样含主要文本、费用、高亮和按钮自身状态。候选率的分母是实际逐舰刷新调用数，首次记录、换行和缺失的调用也计入分母。`verified` 估算已观察字段的复用机会。事件监听器和 TAF 延迟更新的额外控件仍需独立验证。
 
@@ -138,9 +138,12 @@ try {
 
 ## 本地取证文件
 
-- 舰队页开页计时位于项目目录的 `obj/fleet-page-perf/sms-tab-profile/fleet-page.log`，第 378 行起。
-- 面板激活、Canvas 更新与费用查询异常位于 `obj/fleet-page-perf/sms-activation-profile/fleet-page.log`，第 379 行起。独立激活实验从第 392 行开始。
-- 74、20、5 行分组试验位于 `obj/fleet-row-count/sms-row-count-verified/row-count.log`。第 364 行记录界面结构，第 371 行起为有效样本。
-- v0.1.4 的完整开页和功能回归位于 `obj/fleet-viewport/sms-viewport-final/viewport.log`，第 372 行起。
-- 第三阶段探针和操作标记位于 `obj/fleet-cache-probe/sms-validation/fleet-cache.log`。
-- 原版调用可查 Cpp2IL 的 `IsilDump/Assembly-CSharp/UI.txt` 中的 `RefreshCampaignUI()`、`UpdateTabs()`，以及 `CampaignFleetWindow.txt` 中的 `Show()`、`RefreshAllShipsUi()` 和 `BaseSort()`。
+隔离测试日志、探针项目和测试数据保存在本机项目的 `.local-tests/` 下。测试子目录按验证任务命名，Git 不跟踪其内容。
+
+- 舰队页开页计时位于 `.local-tests/fleet-page-perf/sms-tab-profile/fleet-page.log`，第 378 行起。
+- 面板激活、Canvas 更新与费用查询异常位于 `.local-tests/fleet-page-perf/sms-activation-profile/fleet-page.log`，第 379 行起。独立激活实验从第 392 行开始。
+- 74、20、5 行分组试验位于 `.local-tests/fleet-row-count/sms-row-count-verified/row-count.log`。第 364 行记录界面结构，第 371 行起为有效样本。
+- v0.1.4 的完整开页和功能回归位于 `.local-tests/fleet-viewport/sms-viewport-final/viewport.log`，第 372 行起。
+- 第三阶段探针和操作标记位于 `.local-tests/fleet-cache-probe/sms-validation/fleet-cache.log`。
+- v0.1.5 的潜艇开页和功能验证位于 `.local-tests/submarine-implementation/sms-validation-verified/submarines.log`，第 369 行起。同期水面舰队选港回归位于 `.local-tests/submarine-implementation/sms-surface-regression/submarines.log`。
+- 原版调用可查上一级开发目录的共享反编译输出 `../.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/`。其中 `UI.txt` 记录 `RefreshCampaignUI()` 和 `UpdateTabs()`，`CampaignFleetWindow.txt` 记录 `Show()`、`RefreshAllShipsUi()` 和 `BaseSort()`。

@@ -31,4 +31,19 @@ dotnet build -c Release
 
 构建产物为 `bin/Release/net6.0/CampaignFleetManagement.dll`。用于安装的版本统一放在 [release](release/) 目录。
 
-[开发文档](docs/development-draft.md)记录了原版操作入口、实机验证和常设舰队的后续设计。
+## 目录归属
+
+| 位置 | 内容 |
+| --- | --- |
+| [src/](src/) | `Mod.cs` 是 Mod 入口，`FleetList.cs` 提供共用的原版窗口和行访问。 |
+| [src/PortSelection/](src/PortSelection/) | 地图选港、镜头输入和原版确认。 |
+| [src/Viewport/](src/Viewport/) | 舰队页和潜艇页的可见行优化。 |
+| [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
+| [docs/](docs/) | 开发方案、实现记录、性能数据和本地验证文件索引。 |
+| [release/](release/) | 当前用于安装的 DLL 和使用说明，以及各版本独立的 ZIP 包。 |
+| `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
+| `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
+
+游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
+
+[开发方案](docs/development-draft.md) · [性能记录与本地验证索引](docs/fleet-page-performance.md)

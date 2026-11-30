@@ -32,11 +32,11 @@
 
 | 源码 | 职责 |
 | --- | --- |
-| [PortSelectionPatches.cs](../src/PortSelectionPatches.cs) | 识别舰队页的原版选港弹窗，接管港口图标与普通地图点击。 |
-| [FleetMapCameraPatches.cs](../src/FleetMapCameraPatches.cs) | 在保留舰队页的选港期间接通战役镜头输入。 |
-| [FleetPortRequest.cs](../src/FleetPortRequest.cs) | 记录原选中舰船、操作来源和目的港候选。已服役舰换港另外记录原版资格检查后保留的舰船及出发港。 |
-| [MapPortPicker.cs](../src/MapPortPicker.cs) | 管理选港会话、界面恢复、切页回退和原版确认。 |
-| [PortPickerUi.cs](../src/PortPickerUi.cs) | 临时隐藏舰队面板，绘制地图入口、候选港标记与操作提示。 |
+| [PortSelectionPatches.cs](../src/PortSelection/PortSelectionPatches.cs) | 识别舰队页和潜艇页的原版选港弹窗，接管港口图标与普通地图点击。 |
+| [FleetMapCameraPatches.cs](../src/PortSelection/FleetMapCameraPatches.cs) | 在保留来源页的选港期间接通战役镜头输入。 |
+| [FleetPortRequest.cs](../src/PortSelection/FleetPortRequest.cs) | 记录原选中舰艇、操作来源和目的港候选。已服役舰换港另外记录原版资格检查后保留的舰船及出发港。 |
+| [MapPortPicker.cs](../src/PortSelection/MapPortPicker.cs) | 管理选港会话、界面恢复、切页回退和原版确认。 |
+| [PortPickerUi.cs](../src/PortSelection/PortPickerUi.cs) | 临时隐藏来源面板，绘制地图入口、候选港标记与操作提示。 |
 
 直接点击在建舰行的港口按钮时，原版回调的 `shipsCount` 可以为零。这时用发起按钮所属的舰船恢复单舰完工港操作。已服役舰换港只在原版选中行和有效派令舰船都只有一艘时接入地图。
 
