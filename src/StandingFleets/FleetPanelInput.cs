@@ -28,7 +28,8 @@ internal static class FleetPanelInput
             throw new MissingMethodException("无法绑定舰队栏地图输入入口。");
         var click = new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowClick)) { priority = Priority.First };
         harmony.Patch(worldClick, prefix: click);
-        harmony.Patch(portClick, prefix: click);
+        harmony.Patch(portClick, prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowPortClick))
+            { priority = Priority.First });
         // 原版 DetectClick 的海图右键会调用上面的 OnClickDetected；同一方法的 Esc
         // 分支还会清空已有的地图航线。取消拖动、编辑或上下文菜单时只消费这一帧的 Esc。
         harmony.Patch(mapInput, prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowMapKeyboard)));
@@ -47,7 +48,24 @@ internal static class FleetPanelInput
         harmony.Patch(worldQuery, postfix: new HarmonyMethod(typeof(FleetPanelInput), nameof(MapInput)) { priority = Priority.Last });
     }
 
-    private static bool AllowClick() => Mod.Instance?.StandingFleets?.OwnsPointer != true;
+    private static bool AllowClick()
+    {
+        var fleets = Mod.Instance?.StandingFleets;
+        return fleets?.PickingMovement != true && fleets?.OwnsPointer != true;
+    }
+    private static bool AllowPortClick(MapUI.__c__DisplayClass65_0 __instance, PointerEventData __0)
+    {
+        var fleets = Mod.Instance?.StandingFleets;
+        if (fleets?.PickingMovement != true) return fleets?.OwnsPointer != true;
+        // 港旗可以遮住地图碰撞体。沿用原版实际命中的旗标，并过滤拖图后的松手。
+        var threshold = EventSystem.current ? Mathf.Max(1, EventSystem.current.pixelDragThreshold) : 5;
+        if (!fleets.OwnsPointer && __0 != null && __0.button == PointerEventData.InputButton.Left
+            && !__0.dragging && (__0.position - __0.pressPosition).sqrMagnitude < threshold * threshold
+            && __instance.port && __instance.port.GetComponentInParent<CampaignMapElement>() is { } element
+            && CampaignMap.PortsDb.PortById.TryGetValue(element.Id, out var port) && port)
+            fleets.PickPort(port);
+        return false;
+    }
     private static bool EscapeBelongsToPanel() =>
         Input.GetKeyDown(KeyCode.Escape) && Mod.Instance?.StandingFleets?.WantsEscape == true;
     private static bool AllowMapKeyboard() => !EscapeBelongsToPanel();

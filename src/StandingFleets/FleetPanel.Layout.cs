@@ -23,8 +23,10 @@ internal sealed partial class FleetPanel
         or Editor.RenameShip or Editor.ScrapShip;
     private Rect ManagementBounds => new(28, 411, 341, _editor is Editor.Rename or Editor.RenameShip ? 122 : 93);
 
-    private bool InsideLayout(Vector2 p) => Dock.Contains(p) || (_expanded &&
+    private bool InsideLayout(Vector2 p) => PickingMovement ? CommandStrip.Contains(p) || InfoStrip.Contains(p)
+        || PreviewBounds.Contains(p) : Dock.Contains(p) || (_expanded &&
         (Roster.Contains(p) || InfoStrip.Contains(p)
+        || (HasMoveCommand && CommandStrip.Contains(p))
         || (_editor == Editor.Create && Creation.Contains(p))));
 
     private static readonly Color Raised = new(.175f, .247f, .276f);
@@ -48,6 +50,14 @@ internal sealed partial class FleetPanel
         ui.Begin();
         _hits.Clear();
         var fleet = CurrentFleet;
+        if (PickingMovement)
+        {
+            ui.Search.gameObject.SetActive(false);
+            ui.Name.gameObject.SetActive(false);
+            DrawMovePicker();
+            ui.End();
+            return;
+        }
         DrawDock();
         if (_expanded)
         {
@@ -263,7 +273,9 @@ internal sealed partial class FleetPanel
         ui.Draw(new Rect(nameX, y, type.x - nameX - 3, 27), color, v.Name, 17, ink: Ink, bold: true);
         ui.Draw(type, Raised, v.Type, 14, true, ink: Ink);
         var hint = new Rect(right - MenuHintWidth, y + 27, MenuHintWidth, 19);
-        ui.Draw(new Rect(left, y + 27, hint.x - left - 2, 21), color, $"{v.Design} · {v.Location}", 14, ink: Muted);
+        string voyage = fleet != null && fleet.Voyages.TryGetValue(v.Id, out var order)
+            ? _controller.VoyageStatus(v.Id, order) + " · " : "";
+        ui.Draw(new Rect(left, y + 27, hint.x - left - 2, 21), color, $"{voyage}{v.Design} · {v.Location}", 14, ink: Muted);
         DrawMenuHint(hint);
         var damageInk = v.Damage.EndsWith('%') && v.Damage != "0%" ? Officer : Ink;
         ui.Draw(new Rect(left, y+48, 80, 22), color, $"舰损 {v.Damage}", 13, ink: damageInk);
@@ -308,6 +320,15 @@ internal sealed partial class FleetPanel
     private void DrawActions(StandingFleet? fleet)
     {
         var ui = _surface!;
+        if (HasMoveCommand)
+        {
+            ui.Draw(CommandStrip, Panel);
+            Control(new Rect(CommandStrip.x + 5, CommandStrip.y + 3, 165, 31),
+                MovingWholeFleet ? "移动整支舰队" : $"移动所选 {_checked.Count} 艘", BeginMovement);
+            if (fleet?.ReturnTarget is { } home)
+                ui.Draw(new Rect(CommandStrip.x + 180, CommandStrip.y + 3, 510, 31), Panel,
+                    "归队目标 · " + DestinationName(home), 15, ink: Muted);
+        }
         var info = InfoStrip;
         string target = fleet?.Name ?? "未编组";
         var detail = fleet == null ? $"共 {_unassigned.Count} 艘" : $"{fleet.Members.Count} 艘 · {Capacity(fleet)}";

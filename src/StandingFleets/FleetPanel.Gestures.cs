@@ -26,7 +26,7 @@ internal sealed partial class FleetPanel
     private int _dragRevision = -1, _escapeFrame = -1;
 
     // UI 和原版菜单可能以不同顺序轮询同一次 Esc。处理后保留帧号，让原版不会再打开暂停菜单。
-    internal bool WantsEscape => _visible && (_captured || _rightCaptured || _context != null || TypeMenuOpen
+    internal bool WantsEscape => _visible && (PickingMovement || _captured || _rightCaptured || _context != null || TypeMenuOpen
         || _editor != Editor.None || EditingText || _textWasFocused || _escapeFrame == Time.frameCount);
 
     private void PointerInput()
@@ -42,6 +42,11 @@ internal sealed partial class FleetPanel
     {
         if (!_visible) return;
         var hit = HitAt(p);
+        if (PickingMovement)
+        {
+            MovePointer(p, hit, leftDown, leftHeld, leftUp, escape, wheel);
+            return;
+        }
         if (escape && WantsEscape)
         {
             _escapeFrame = Time.frameCount;

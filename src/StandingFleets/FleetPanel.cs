@@ -71,6 +71,9 @@ internal sealed partial class FleetPanel
                 .ThenBy(v => v.Id, StringComparer.Ordinal).ToList();
             // 一次读档/战损或他处的编制变更可能让选中的 GUID 失去成员资格。
             if (_fleet != null && CurrentFleet == null) Select(null);
+            // 整队预览绑定当时的成员清单。名单在选点期间变化，要让玩家重新确认命令范围。
+            if (_moveWhole && _moveIds != null && CurrentFleet != null && !_moveIds.SequenceEqual(CurrentFleet.Members))
+                EndMovement();
             _checked.RemoveAll(id => !_controller.Catalog.Vessels.ContainsKey(id) || _controller.OwnerOf(id) != _fleet);
             if (_focus != null && (!_controller.Catalog.Vessels.ContainsKey(_focus) || _controller.OwnerOf(_focus) != _fleet))
                 _focus = null;
@@ -95,6 +98,7 @@ internal sealed partial class FleetPanel
             _dirty = true;
         }
         if (_dirty) Render();
+        UpdateMoveMarker();
         PointerInput();
         if (_dirty) Render();
     }
@@ -102,6 +106,7 @@ internal sealed partial class FleetPanel
     internal void Hide()
     {
         if (!_visible) return;
+        EndMovement();
         // 原版标签或港口窗口可能在本栏收到松手前切走地图，也要完成该次外部点选。
         if (_outsidePress is { } outside && !PastDragThreshold(outside, Pointer())) DeselectFleet();
         _outsidePress = null;
@@ -134,6 +139,7 @@ internal sealed partial class FleetPanel
     private StandingFleet? CurrentFleet => _fleet == null ? null : _controller.Fleets.FirstOrDefault(f => f.Id == _fleet);
     private void Select(string? id)
     {
+        EndMovement();
         _expanded = true;
         _fleet = id;
         _anchor = _editedShip = _focus = _lastClick = null;

@@ -5,6 +5,10 @@ using System.Linq;
 
 namespace CampaignFleetManagement;
 
+// 使用战役地图的世界坐标。纯值对象可直接随名册快照保存，无需序列化 Unity 对象或航路。
+internal sealed record FleetDestination(float X, float Y, float Z, string? PortId = null);
+internal sealed record FleetVoyage(FleetDestination Destination, bool WholeFleet);
+
 /// <summary>一支常备舰队的持久数据。Members 是入队顺序，也用于同吨位时决定接替顺序。</summary>
 internal sealed class StandingFleet
 {
@@ -13,12 +17,16 @@ internal sealed class StandingFleet
     public bool IsSubmarine { get; set; }
     public List<string> Members { get; set; } = new();
     public string? Flagship { get; set; }
+    public FleetDestination? ReturnTarget { get; set; }
+    // 每舰最后接受的舰队栏航令。原版特遣舰队合并后 GUID 会变化，故以成员 GUID 为键。
+    public Dictionary<string, FleetVoyage> Voyages { get; set; } = new();
 
     // 保存过程中玩家仍可继续操作。深拷贝成员列表才能让附属文件对应取快照的那一刻。
     internal StandingFleet Copy() => new()
     {
         Id = Id, Name = Name, IsSubmarine = IsSubmarine,
-        Members = new List<string>(Members), Flagship = Flagship
+        Members = new List<string>(Members), Flagship = Flagship, ReturnTarget = ReturnTarget,
+        Voyages = new(Voyages)
     };
 }
 
@@ -44,6 +52,7 @@ internal sealed class FleetRoster
             if (fleet == null || !ValidId(fleet.Id) || !fleetIds.Add(fleet.Id)
                 || string.IsNullOrWhiteSpace(fleet.Name) || fleet.Members == null
                 || fleet.Members.Any(id => !ValidId(id) || !vesselIds.Add(id))
+                || fleet.Voyages == null || fleet.Voyages.Any(v => !fleet.Members.Contains(v.Key) || v.Value?.Destination == null)
                 || (fleet.Flagship == null ? fleet.Members.Count != 0 : !fleet.Members.Contains(fleet.Flagship)))
                 throw new InvalidDataException("舰队名册包含无效的编号、重复归属或职务。");
         }
@@ -179,6 +188,8 @@ internal sealed class FleetRoster
     private static void UpdateOfficers(StandingFleet fleet, VesselCatalog catalog,
         IReadOnlyDictionary<string, FleetVessel>? previous, List<string>? notices)
     {
+        foreach (var id in fleet.Voyages.Keys.Where(id => !fleet.Members.Contains(id)).ToArray())
+            fleet.Voyages.Remove(id);
         if (fleet.Flagship == null || fleet.Members.Contains(fleet.Flagship))
             return;
         var title = fleet.IsSubmarine ? "指挥艇" : "旗舰";

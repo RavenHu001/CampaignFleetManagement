@@ -8,7 +8,7 @@ using UnityEngine;
 namespace CampaignFleetManagement;
 
 /// <summary>把当前战役的舰艇、随档名册和世界地图面板接在一起。Unity 对象只在主线程使用。</summary>
-internal sealed class StandingFleetController
+internal sealed partial class StandingFleetController
 {
     private readonly Mod _mod;
     private readonly FleetRoster _roster = new();
@@ -34,6 +34,8 @@ internal sealed class StandingFleetController
     // 当前的菜单状态，不能沿用上一帧的 _visible，否则暂停菜单出现时仍可能调编或移动镜头。
     internal bool OwnsPointer => _visible && _panel.OwnsPointer && CanUsePanel();
     internal bool EditingText => _visible && _panel.EditingText && CanUsePanel();
+    internal bool PickingMovement => _visible && _panel.PickingMovement && CanUsePanel();
+    internal void PickPort(PortElement port) => _panel.PickPort(port);
     internal bool WantsEscape => _visible && _panel.WantsEscape && CanUsePanel();
     internal string? OwnerOf(string vesselId) => _roster.OwnerOf(vesselId);
     internal string? CheckTransfer(IReadOnlyList<string> ids, string? target) => _roster.CheckTransfer(ids, target, Catalog);
