@@ -171,4 +171,11 @@ v0.3.0 的自动实机验证使用本机隔离战役。起始样本为 `.local-t
 | 两侧名册排序 | 同一日志第 420 行。覆盖排序方向、稳定顺序、选择和 Shift 锚点保留，以及排序后移动和完工港分配的对象。 |
 | 原版费用、年份与点击手势 | `.local-tests/monthly-cost-check/run-040259/melon.log` 第 371 行。对照原版核对水面舰、潜艇及暂停建造的月费，检查开工年、建成年、`k` 和 `m` 格式，并回归复点、双击与拖放。 |
 | 两侧详情布局和常驻状态 | `.local-tests/roster-side-check/run-043832/melon.log` 第 371 行。覆盖双窗、窄空间、右侧三按钮同行、复点取消后恢复详情、多选、筛选和显式关闭。 |
-| v0.4.0 构建加载与详情回归 | `.local-tests/roster-side-check/run-044752/melon.log` 第 94 行记录版本，第 371 行记录名册回归通过。 |
+| v0.4.0 最终打包构建 | `.local-tests/roster-side-check/run-045154/melon.log` 第 94 行记录版本，第 165 行确认隔离环境，第 371 行记录名册回归通过。 |
+
+最后一轮从 `875688e` 构建，游戏副本加载的 DLL 与 ZIP 内的 DLL 校验值一致。ZIP 完整性检查通过，中文使用说明已核对版本号。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.4.0 开发包](../../release/v0.4.0/CampaignFleetManagement-v0.4.0.zip) | `CDAF3EC85F082148F8E742EECF3A8BC107321E787C2A82597E6C261EE8946B3D` |
+| 包内 `CampaignFleetManagement.dll` | `71C3DD0DD23023F2B6694B627CA68F4B8C467459DE62B3C6830B7E8B495AB917` |

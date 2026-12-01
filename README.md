@@ -4,10 +4,10 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ## 下载与安装
 
-当前开发版为 v0.4.0，可[从源码构建](#从源码构建)。历史安装包见 [v0.3.0 ZIP](release/v0.3.0/CampaignFleetManagement-v0.3.0.zip)、[v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip)及[更新日志](CHANGELOG.md)。
+[v0.4.0 开发版 ZIP](release/v0.4.0/CampaignFleetManagement-v0.4.0.zip) · [从源码构建](#从源码构建) · [v0.3.0 ZIP](release/v0.3.0/CampaignFleetManagement-v0.3.0.zip) · [v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
-2. 将构建生成的 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。使用历史安装包时，从 ZIP 解压该 DLL。更新时，关闭游戏并替换已有的同名 DLL。
+2. 解压 ZIP 或从源码构建，将 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。更新时，关闭游戏并替换已有的同名 DLL。
 3. 启动游戏，在 `MelonLoader/Latest.log` 中核对所装版本，例如 `Campaign Fleet Management v0.4.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
 适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
@@ -59,7 +59,7 @@ $env:UAD_GAME_DIR = 'D:\SteamLibrary\steamapps\common\Ultimate Admiral Dreadnoug
 dotnet build -c Release
 ```
 
-构建产物为 `bin/Release/net6.0/CampaignFleetManagement.dll`。历史开发包保存在 [release](release/) 目录。
+构建产物为 `bin/Release/net6.0/CampaignFleetManagement.dll`。开发包按版本保存在 [release](release/) 目录。
 
 ## 目录归属
 
