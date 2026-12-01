@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using static CampaignFleetManagement.FleetPanelSurface;
+using static CampaignFleetManagement.MapPanelSurface;
 
 namespace CampaignFleetManagement;
 
@@ -31,10 +31,21 @@ internal sealed partial class FleetPanel
 
     private void PointerInput()
     {
-        FeedPointer(Pointer(), UnityEngine.Input.GetMouseButtonDown(0), UnityEngine.Input.GetMouseButton(0),
+        var construction = Mod.Instance?.Construction;
+        bool escape = Input.GetKeyDown(KeyCode.Escape) && construction?.EscapeConsumed != true;
+        var pointer = Pointer();
+        if (!_captured && !_rightCaptured && construction != null
+            && (construction.OwnsPointer || construction.EditingText || construction.EscapeConsumed))
+        {
+            _outsidePress = null;
+            // 鼠标停在右侧时仍可退出左侧的活动菜单。只转发已归属左侧的按键。
+            if (escape && WantsEscape) FeedPointer(pointer, false, false, false, false, false, false, true, 0);
+            return;
+        }
+        FeedPointer(pointer, UnityEngine.Input.GetMouseButtonDown(0), UnityEngine.Input.GetMouseButton(0),
             UnityEngine.Input.GetMouseButtonUp(0), UnityEngine.Input.GetMouseButtonDown(1),
             UnityEngine.Input.GetMouseButton(1), UnityEngine.Input.GetMouseButtonUp(1),
-            UnityEngine.Input.GetKeyDown(KeyCode.Escape), UnityEngine.Input.mouseScrollDelta.y);
+            escape, UnityEngine.Input.mouseScrollDelta.y);
     }
 
     private void FeedPointer(Vector2 p, bool leftDown, bool leftHeld, bool leftUp, bool rightDown,

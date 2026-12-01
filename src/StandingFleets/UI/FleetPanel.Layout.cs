@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using static CampaignFleetManagement.FleetPanelSurface;
+using static CampaignFleetManagement.MapPanelSurface;
 
 namespace CampaignFleetManagement;
 

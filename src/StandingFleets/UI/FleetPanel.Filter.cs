@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using static CampaignFleetManagement.FleetPanelSurface;
+using static CampaignFleetManagement.MapPanelSurface;
 
 namespace CampaignFleetManagement;
 
@@ -34,13 +34,6 @@ internal sealed partial class FleetPanel
         _typeOffset = 0;
     }
 
-    // 选项来自当前舰队/未编组池。新舰种沿用游戏显示的代码，名称表只给常见缩写补中文检索。
-    private static string TypeName(string code) => code.ToUpperInvariant() switch
-    {
-        "BB" => "战列舰", "BC" => "战列巡洋舰", "CA" => "重巡洋舰", "CL" => "轻巡洋舰",
-        "DD" => "驱逐舰", "TB" => "鱼雷艇", "SS" => "潜艇", _ => ""
-    };
-
     private bool MatchesVessel(FleetVessel vessel)
     {
         if ((_surfaceOnly && vessel.IsSubmarine) || (_selectedType.Length > 0
@@ -49,7 +42,7 @@ internal sealed partial class FleetPanel
         return query.Length == 0 || vessel.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || vessel.Design.Contains(query, StringComparison.OrdinalIgnoreCase)
             || vessel.Type.Equals(query, StringComparison.OrdinalIgnoreCase)
-            || TypeName(vessel.Type).Contains(query, StringComparison.Ordinal);
+            || CampaignVessels.TypeName(vessel.Type).Contains(query, StringComparison.Ordinal);
     }
 
     private void DrawVesselTypeFilter(Rect button, IEnumerable<FleetVessel> source)
@@ -101,7 +94,7 @@ internal sealed partial class FleetPanel
         for (int i = 0; i < count; i++)
         {
             string code = _typeOptions[start + i];
-            string label = (code + " " + TypeName(code)).TrimEnd();
+            string label = (code + " " + CampaignVessels.TypeName(code)).TrimEnd();
             var rect = new Rect(x + 6 + (i % 2) * (cell + 6), y + 40 + (i / 2) * 35, cell, 30);
             Control(rect, label, () => ApplyTypeFilter(code), code == _selectedType);
         }

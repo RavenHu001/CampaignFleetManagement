@@ -1,0 +1,318 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Il2Cpp;
+using UnityEngine;
+using UnityEngine.UI;
+using static CampaignFleetManagement.MapPanelSurface;
+using static CampaignFleetManagement.PortPickerUi;
+
+namespace CampaignFleetManagement;
+
+internal sealed partial class ConstructionPanel
+{
+    private const float RowHeight = 65;
+    private static readonly Color ControlFill = new(.175f, .247f, .276f);
+    private readonly List<Hit> _hits = new();
+    private Rect _entry, _panel, _typesBounds;
+    private Press? _press;
+    private bool _rightCaptured;
+    private int _visibleRows, _typeMaximum;
+    private sealed record Hit(string Key, Rect Bounds, Action? Click, PanelScroll? Scroll = null, bool TypeScroll = false);
+    private sealed record Press(Hit? Hit, Vector2 ScreenPoint, float Grab);
+
+    private bool Inside(Vector2 pointer) => _entry.Contains(pointer) || (_open && _panel.Contains(pointer));
+
+    private static bool Measure(Ui ui, out Rect entry, out Rect panel)
+    {
+        entry = panel = default;
+        var content = ui.CountryInfo?.RTransform;
+        if (!content || !content!.gameObject.activeInHierarchy) return false;
+        // 国情内容会随项目增减。外框随滚动视口定位，底部可能比内容低一截。
+        var viewport = content.GetComponentInParent<ScrollRect>()?.viewport
+            ?? content.parent?.TryCast<RectTransform>();
+        var bounds = ScreenBounds(viewport && viewport!.gameObject.activeInHierarchy ? viewport : content);
+        if (bounds.width < 100 || bounds.height < 30) return false;
+        const float margin = 10;
+        float left = Math.Clamp(bounds.xMin, margin, Width - 185);
+        float right = Math.Clamp(bounds.xMax, left + 175, Width - margin);
+        float entryTop = Math.Max(margin, bounds.yMax + margin);
+        var nextTurn = ui.NextTurnButton;
+        float entryLimit = Height - margin;
+        if (nextTurn && nextTurn.gameObject.activeInHierarchy
+            && nextTurn.transform.TryCast<RectTransform>() is { } nextTurnRect)
+            entryLimit = Math.Min(entryLimit, ScreenBounds(nextTurnRect).yMin - margin);
+        float entryHeight = Math.Min(36, entryLimit - entryTop);
+        if (entryHeight < 24) return false;
+        entry = new Rect(left, entryTop, right - left, entryHeight);
+
+        float panelWidth = Math.Min(458, left - 2 * margin);
+        if (panelWidth < 300) return false;
+        const float panelBottom = 861, panelHeight = 500;
+        float top = Math.Clamp(entry.yMax - 405, 101, panelBottom - panelHeight);
+        panel = new Rect(left - margin - panelWidth, top, panelWidth, panelHeight);
+        return true;
+    }
+
+    private static Rect ScreenBounds(RectTransform rect)
+    {
+        var canvas = rect.GetComponentInParent<Canvas>();
+        var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        var area = rect.rect;
+        Vector2 Corner(float x, float y) => FromScreen(RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(x, y, 0)));
+        var a = Corner(area.xMin, area.yMin);
+        var b = Corner(area.xMin, area.yMax);
+        var c = Corner(area.xMax, area.yMin);
+        var d = Corner(area.xMax, area.yMax);
+        var min = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d));
+        var max = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
+        return Rect.MinMaxRect(Mathf.Round(min.x), Mathf.Round(min.y), Mathf.Round(max.x), Mathf.Round(max.y));
+    }
+
+    private void Render()
+    {
+        _dirty = false;
+        _hits.Clear();
+        var ui = _surface!;
+        ui.Begin();
+        Button("entry", _entry, Text("在建舰", "Ships under construction"), Toggle, active: _open);
+        if (!_open)
+        {
+            ui.Search.gameObject.SetActive(false);
+            ui.End();
+            return;
+        }
+
+        ui.Draw(_panel, Line);
+        ui.Draw(Inset(_panel, 1), Panel);
+        float x = _panel.x + 10, y = _panel.y, w = _panel.width - 20;
+        ui.Draw(new Rect(x, y + 5, w - 44, 32), Panel, Text("在建舰", "Ships under construction"), 19, bold: true);
+        Button("close", new Rect(x + w - 35, y + 6, 35, 29), "×", Toggle);
+        float filterWidth = (w - 12) / 3;
+        var typeBounds = new Rect(x, y + 75, filterWidth, 27);
+        Button("types", typeBounds, TypeLabel(), ToggleTypes, _typeMenu || _type.Length != 0, !HasOrder);
+        Button("ports", new Rect(x + filterWidth + 6, typeBounds.y, filterWidth, 27), _portFilter switch
+        {
+            1 => Text("未分配港口", "Unassigned port"),
+            2 => Text("已分配港口", "Assigned port"),
+            _ => Text("所有港口状态", "Any port status")
+        }, () => { _typeMenu = false; _portFilter = (_portFilter + 1) % 3; ApplyFilters(); }, _portFilter != 0, !HasOrder);
+        Button("build", new Rect(x + 2 * (filterWidth + 6), typeBounds.y, filterWidth, 27), _buildFilter switch
+        {
+            1 => Text("建造中", "Building"),
+            2 => Text("已暂停", "Paused"),
+            _ => Text("所有建造状态", "Any build status")
+        }, () => { _typeMenu = false; _buildFilter = (_buildFilter + 1) % 3; ApplyFilters(); }, _buildFilter != 0, !HasOrder);
+        DrawRows(x, y + 108, w);
+        DrawFooter(x, _panel.yMax - 62, w);
+        if (_typeMenu) DrawTypes(typeBounds);
+        ui.Search.interactable = !HasOrder;
+        ui.Input(ui.Search, new Rect(x, y + 39, w, 29));
+        ui.End();
+    }
+
+    private void DrawRows(float x, float y, float width)
+    {
+        var ui = _surface!;
+        // 行控件按屏内位置复用，命中项按舰艇 GUID 记录。刷新后原位置可能已显示另一艘舰。
+        var track = new Rect(x + width - 12, y, 12, _panel.yMax - 67 - y);
+        _visibleRows = Math.Max(1, (int)((track.height + 4) / RowHeight));
+        _offset = Math.Clamp(_offset, 0, Math.Max(0, _filtered.Length - _visibleRows));
+        if (_filtered.Length == 0)
+            ui.Draw(new Rect(x, y + 12, width, 35), Panel, _rows.Length == 0
+                ? Text("本国暂无在建舰艇。", "Your navy has no ships under construction.")
+                : Text("没有符合筛选条件的舰艇。", "No vessels match the filters."), 15, ink: Muted);
+        var scroll = PanelScroll.Create(track, _filtered.Length, _visibleRows, _offset);
+        for (int index = 0; index < _visibleRows && _offset + index < _filtered.Length; index++)
+        {
+            var row = _filtered[_offset + index];
+            var bounds = new Rect(x, y + index * RowHeight, width - (scroll != null ? 17 : 0), RowHeight - 4);
+            var checkedRow = _selected.Contains(row.Id);
+            var fill = checkedRow ? Active : Cell;
+            ui.Draw(bounds, fill);
+            if (checkedRow)
+                ui.Draw(new Rect(x, bounds.y, 3, bounds.height), Accent, raycast: false);
+            ui.Draw(new Rect(x + 7, bounds.y + 2, bounds.width - 72, 22), fill,
+                string.IsNullOrEmpty(row.Name) ? "—" : row.Name, 16, bold: true);
+            ui.Draw(new Rect(bounds.xMax - 56, bounds.y + 2, 53, 22), fill,
+                string.IsNullOrEmpty(row.Type) ? "—" : row.Type, 14, true, ink: Muted);
+            float half = (bounds.width - 12) * .5f;
+            string progress = row.Progress < 0 ? "—" : $"{row.Progress:0.#}%";
+            string timing = row.Paused ? Text("已暂停", "Paused")
+                : row.Months is { } months ? Text($"约 {months} 个月", $"~{months} mo") : "";
+            string status = timing.Length == 0 ? progress : $"{progress} · {timing}";
+            string port = row.PortName ?? (row.CanAssign ? Text("未分配", "Unassigned") : "—");
+            ui.Draw(new Rect(x + 7, bounds.y + 24, half, 17), fill, string.IsNullOrEmpty(row.Design) ? "—" : row.Design, 13, ink: Muted);
+            ui.Draw(new Rect(x + 7, bounds.y + 41, half, 18), fill, status, 13, ink: row.Paused ? Muted : Ink);
+            ui.Draw(new Rect(x + 9 + half, bounds.y + 31, half - 2, 24), fill,
+                Text($"完工港 · {port}", $"Port · {port}"), 13, ink: row.PortId == null ? Muted : Ink);
+            _hits.Add(new Hit(row.Id, bounds, () => SelectRow(row.Id,
+                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift),
+                Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))));
+        }
+        if (scroll != null) DrawScroll(scroll);
+    }
+
+    private void DrawFooter(float x, float y, float width)
+    {
+        var ui = _surface!;
+        ui.Draw(new Rect(x, y, width, 1), Line, raycast: false);
+        ui.Draw(new Rect(x, y + 3, width, 21), Panel, _status, 14, ink: Muted);
+        if (_order is { } order)
+        {
+            ui.Draw(new Rect(x, y + 26, width - 200, 29), Panel,
+                Text($"待分配 {order.Batch.Length} 艘", $"Assign {order.Batch.Length} vessels"), 14);
+            Button("cancel", new Rect(x + width - 188, y + 26, 71, 29), Text("取消", "Cancel"), CancelFromPanel);
+            Button("confirm", new Rect(x + width - 111, y + 26, 111, 29), Text("确认分配", "Confirm"),
+                Confirm, active: _portId != null, enabled: _portId != null);
+            return;
+        }
+        var count = _selected.Count;
+        ui.Draw(new Rect(x, y + 26, width - 207, 29), Panel,
+            Text($"显示 {_filtered.Length}/{_rows.Length} · 已选 {count}", $"{_filtered.Length}/{_rows.Length} shown · {count} selected"), 14);
+        Button("clear", new Rect(x + width - 198, y + 26, 65, 29), Text("清选", "Clear"), () =>
+        {
+            _selected.Clear();
+            _anchor = _focus = null;
+            _status = "";
+        }, enabled: count != 0);
+        Button("assign", new Rect(x + width - 127, y + 26, 127, 29), Text("分配完工港", "Assign port"), BeginPicking,
+            enabled: _filtered.Any(row => row.CanAssign && _selected.Contains(row.Id)));
+    }
+
+    private string TypeLabel() => _type switch
+    {
+        "" => Text("全部舰种", "All types"),
+        "*" => Text("全部水面舰", "Surface ships"),
+        _ => _type
+    };
+
+    private void ToggleTypes()
+    {
+        _typeMenu = !_typeMenu;
+        _typeOffset = 0;
+    }
+
+    private void DrawTypes(Rect trigger)
+    {
+        var options = _rows.Select(row => row.Type).Where(type => type.Length != 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(type => type, StringComparer.OrdinalIgnoreCase).ToArray();
+        const int shown = 6;
+        int count = Math.Min(shown, options.Length);
+        _typeMaximum = Math.Max(0, options.Length - shown);
+        _typeOffset = Math.Clamp(_typeOffset, 0, _typeMaximum);
+        float width = Math.Min(218, _panel.width - 20);
+        _typesBounds = new Rect(trigger.x, trigger.yMax + 2, width, 66 + count * 29);
+        _surface!.Draw(_typesBounds, Line);
+        _surface.Draw(Inset(_typesBounds, 1), Panel);
+        _hits.Add(new Hit("type-menu", _typesBounds, null));
+        void TypeButton(string type, string label, int index, float trim = 0)
+        {
+            Button("type:" + type, new Rect(trigger.x + 4, _typesBounds.y + 4 + 29 * index, width - 8 - trim, 26),
+                label, () => { _type = type; _typeMenu = false; ApplyFilters(); }, _type == type);
+        }
+        TypeButton("", Text("全部舰种", "All types"), 0);
+        TypeButton("*", Text("全部水面舰", "Surface ships"), 1);
+        float trim = _typeMaximum == 0 ? 0 : 16;
+        for (int index = 0; index < count; index++)
+        {
+            var type = options[_typeOffset + index];
+            TypeButton(type, Text((type + " " + CampaignVessels.TypeName(type)).TrimEnd(), type), index + 2, trim);
+        }
+        var track = new Rect(_typesBounds.xMax - 15, _typesBounds.y + 62, 10, 29 * count);
+        if (PanelScroll.Create(track, options.Length, shown, _typeOffset) is { } scroll)
+            DrawScroll(scroll, typeScroll: true);
+    }
+
+    private void DrawScroll(PanelScroll scroll, bool typeScroll = false)
+    {
+        _surface!.Draw(scroll.Bounds, Cell);
+        _surface.Draw(Inset(scroll.Thumb, 2), Muted, raycast: false);
+        _hits.Add(new Hit("scroll", scroll.Bounds, null, scroll, typeScroll));
+    }
+
+    private void Button(string id, Rect bounds, string label, Action click, bool active = false, bool enabled = true)
+    {
+        _surface!.Draw(bounds, active ? Accent : Line);
+        _surface.Draw(Inset(bounds, 1), active ? Active : enabled ? ControlFill : Cell,
+            label, 15, true, ink: enabled ? Ink : Muted, bold: active);
+        _hits.Add(new Hit(id, bounds, enabled ? click : null));
+    }
+
+    private static Rect Inset(Rect rect, float amount) =>
+        new(rect.x + amount, rect.y + amount, rect.width - 2 * amount, rect.height - 2 * amount);
+
+    private Hit? HitAt(Vector2 pointer)
+    {
+        // 类型菜单画在行区之上。倒序检查，使弹层和选项先接收点击。
+        for (int index = _hits.Count - 1; index >= 0; index--)
+            if (_hits[index].Bounds.Contains(pointer)) return _hits[index];
+        return null;
+    }
+
+    private void HandlePointer()
+    {
+        if (EscapeConsumed) return;
+        var screenPoint = (Vector2)Input.mousePosition;
+        var pointer = FromScreen(screenPoint);
+        var inside = Inside(pointer);
+        if (Input.GetMouseButtonDown(1)) _rightCaptured = inside;
+        if (_rightCaptured && !Input.GetMouseButton(1))
+        {
+            _rightCaptured = false;
+            _releaseFrame = Time.frameCount;
+        }
+        var hit = HitAt(pointer);
+        if (Input.GetMouseButtonDown(0) && inside)
+        {
+            if (_typeMenu && !_typesBounds.Contains(pointer) && hit?.Key != "types")
+            {
+                _typeMenu = false;
+                _dirty = true;
+            }
+            _press = new Press(hit, screenPoint, hit?.Scroll?.Grab(pointer) ?? 0);
+        }
+        float wheel = Input.mouseScrollDelta.y;
+        if (_press?.Hit?.Scroll is { } scroll)
+            SetOffset(scroll.Offset(pointer, _press.Grab), _press.Hit.TypeScroll);
+        else
+        {
+            // 超过阈值后撤销按钮命中，仍接管鼠标直至松手。拖出再回到确认键也不会提交。
+            if (_press is { Hit: not null } captured && FleetPanelInput.PastDragThreshold(captured.ScreenPoint, screenPoint))
+                _press = captured with { Hit = null };
+            if (wheel != 0 && _open && _panel.Contains(pointer))
+            {
+                bool types = _typeMenu && _typesBounds.Contains(pointer);
+                SetOffset((types ? _typeOffset : _offset) + (wheel > 0 ? -1 : 1), types);
+            }
+        }
+        if (_press == null || Input.GetMouseButton(0)) return;
+        var pressed = _press;
+        _press = null;
+        _releaseFrame = Time.frameCount;
+        // 松手时重新命中。列表刷新或窗口尺寸变化后，旧的按钮动作应失效。
+        if (Input.GetMouseButtonUp(0) && pressed.Hit is { } original && hit?.Key == original.Key
+            && hit.Bounds == original.Bounds)
+        {
+            hit?.Click?.Invoke();
+            _dirty = true;
+        }
+    }
+
+    private void SetOffset(int value, bool typeScroll)
+    {
+        if (typeScroll)
+        {
+            value = Math.Clamp(value, 0, _typeMaximum);
+            if (value == _typeOffset) return;
+            _typeOffset = value;
+        }
+        else
+        {
+            value = Math.Clamp(value, 0, Math.Max(0, _filtered.Length - _visibleRows));
+            if (value == _offset) return;
+            _offset = value;
+        }
+        _dirty = true;
+    }
+}

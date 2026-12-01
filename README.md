@@ -24,6 +24,12 @@ v0.1.5 基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoad
 
 开发分支 `codex/standing-fleets` 的 `0.2.0-alpha.17` 已实现常备舰队管理首版，支持大地图名册、整队与所选舰调遣、随战役保存的待令和修后自动归队。单击舰队卡查看成员，双击定位旗舰，拖动卡片可排序。将一艘或多艘舰艇拖到「+」，核对成员和队名后确认建队；拖到已有舰队卡则调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。舰队更名和解散从左侧「管理」进入。[舰队栏操作说明](docs/implemented/fleet-dispatch-plan.md#大地图布局与选择)
 
+### 大地图在建舰（未发布）
+
+战役大地图右侧国家概览下方的「在建舰」会向左打开名册。可查看本国在建水面舰和潜艇的进度、暂停状态及完工港，按舰种、建造状态和港口分配状态筛选，或搜索舰名、舰级、舰种和港名。
+
+选中一艘或多艘同类舰艇，点「分配完工港」，再点高亮港旗预览并确认。Ctrl 增减单艘，Shift 按显示顺序选择连续区间。Esc 取消选港并保留选区。完工港随原版战役存档保存。
+
 ### 舰队编制的保存与备份
 
 在 Windows 文件资源管理器的地址栏输入 `%USERPROFILE%\AppData\LocalLow\Game Labs\Ultimate Admiral Dreadnoughts` 可打开默认战役存档目录。舰队文件与对应战役存档放在一起，文件名在完整战役文件名后追加 `.fleets.json`。例如，`save_4.bin` 保存战役进度，`save_4.bin.fleets.json` 保存该次存档的舰队名称、顺序、成员和旗舰。
@@ -49,6 +55,8 @@ dotnet build -c Release
 | --- | --- |
 | [src/](src/) | `Mod.cs` 是 Mod 入口，`FleetList.cs` 提供共用的原版窗口和行访问。 |
 | [src/PortSelection/](src/PortSelection/) | 地图选港、镜头输入和原版确认。 |
+| [src/Construction/](src/Construction/) | 大地图在建舰名册与完工港分配。 |
+| [src/Map/](src/Map/) | 共用地图输入、港旗标记和名册控件。 |
 | [src/StandingFleets/](src/StandingFleets/) | 常备舰队编制、战役接入及存读档。界面与输入归入 [UI](src/StandingFleets/UI/)，移动、待令及修后归队归入 [Dispatch](src/StandingFleets/Dispatch/)。 |
 | [src/Viewport/](src/Viewport/) | 舰队页和潜艇页的可见行优化。 |
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |

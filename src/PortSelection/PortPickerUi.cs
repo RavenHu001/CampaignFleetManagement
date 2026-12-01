@@ -223,44 +223,7 @@ internal sealed class PortPickerUi
     internal bool BeginMap(HashSet<string> candidates)
     {
         HideEntry();
-        var map = CampaignMap.UI;
-        var hasActivePort = false;
-        if (map)
-        {
-            var elements = map.portElements;
-            for (var index = 0; index < elements.Count; index++)
-            {
-                var element = elements[index];
-                if (!element || !candidates.Contains(element.Id))
-                    continue;
-
-                var icon = element.GetComponentInChildren<PortUI>(true);
-                if (!icon || !icon.PortButton)
-                    continue;
-
-                // 按钮状态只用于判断整张地图能否在保留舰队页时使用。标记仍按原版候选 ID 绘制。
-                hasActivePort |= icon.PortButton.isActiveAndEnabled && icon.PortButton.IsInteractable();
-                // FoF/TAF 地图上有些港口只显示旗标。用额外的金色菱形标记避免依赖港口原图和颜色。
-                // 标记跟随原始图标定位与缩放，并将点击留给下方的原版港口按钮。
-                var anchor = icon.Flag && icon.Flag.enabled ? icon.Flag.transform : icon.PortButton.transform;
-                var marker = new GameObject("CampaignFleetManagement_PortMarker", Il2CppType.Of<RectTransform>());
-                var rect = marker.transform.Cast<RectTransform>();
-                rect.SetParent(anchor, false);
-                rect.anchorMin = new Vector2(1f, 1f);
-                rect.anchorMax = rect.anchorMin;
-                rect.anchoredPosition = new Vector2(1.5f, 1.5f);
-                rect.sizeDelta = new Vector2(9f, 9f);
-                rect.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                var image = marker.AddComponent<Image>();
-                image.color = new Color(1f, 0.82f, 0.28f, 1f);
-                image.raycastTarget = false;
-                var outline = marker.AddComponent<Outline>();
-                outline.effectColor = new Color(0.17f, 0.12f, 0.05f, 1f);
-                outline.effectDistance = new Vector2(1.25f, -1.25f);
-                _markers.Add(marker);
-            }
-        }
-
+        var hasActivePort = MapPortMarkers.Show(candidates, _markers);
         SetStatus(Text("点击高亮港口 · Esc 返回", "Select a highlighted port · Esc to return"));
         return hasActivePort;
     }
@@ -295,16 +258,7 @@ internal sealed class PortPickerUi
         var fleetMap = _fleetMap;
         _fleetMap = null;
         fleetMap?.Restore();
-        foreach (var marker in _markers)
-        {
-            if (!marker)
-                continue;
-
-            // Unity 在帧末销毁对象。先隐藏，避免切页的这一帧还显示旧标记。
-            marker.SetActive(false);
-            Object.Destroy(marker);
-        }
-        _markers.Clear();
+        MapPortMarkers.Clear(_markers);
         RemoveStatus();
     }
 

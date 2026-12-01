@@ -3,7 +3,7 @@ using System.Linq;
 using Il2Cpp;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using static CampaignFleetManagement.FleetPanelSurface;
+using static CampaignFleetManagement.MapPanelSurface;
 
 namespace CampaignFleetManagement;
 

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using static CampaignFleetManagement.FleetPanelSurface;
+using static CampaignFleetManagement.MapPanelSurface;
 
 namespace CampaignFleetManagement;
 
@@ -218,24 +218,7 @@ internal sealed partial class FleetPanel
     private void SelectRow(string id, bool range, bool toggle)
     {
         // Shift 按当前筛选后的完整显示顺序取区间，包含其他页；锚点被过滤后从本行重新开始。
-        int start = range ? _filteredRows.FindIndex(v => v.Id == _anchor) : -1;
-        int end = range ? _filteredRows.FindIndex(v => v.Id == id) : -1;
-        if (!toggle) _checked.Clear();
-        if (start >= 0 && end >= 0)
-        {
-            for (int i = Math.Min(start, end); i <= Math.Max(start, end); i++)
-            {
-                string member = _filteredRows[i].Id;
-                if (!_checked.Contains(member)) _checked.Add(member);
-            }
-        }
-        else
-        {
-            _anchor = id;
-            if (toggle && !range && _checked.Contains(id)) _checked.Remove(id);
-            else if (!_checked.Contains(id)) _checked.Add(id);
-        }
-        _focus = _checked.Contains(id) ? id : null;
+        _focus = RosterSelection.Select(_filteredRows, static row => row.Id, _checked, ref _anchor, id, range, toggle);
         _dirty = true;
     }
 

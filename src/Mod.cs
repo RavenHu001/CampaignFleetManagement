@@ -17,13 +17,16 @@ public sealed class Mod : MelonMod
     internal FleetViewport SubmarineRows { get; private set; } = null!;
     internal FleetRefreshProbe? RefreshProbe { get; private set; }
     internal StandingFleetController? StandingFleets { get; private set; }
+    internal ConstructionPanel? Construction { get; private set; }
     private FleetPersistence? _fleetPersistence;
     private HarmonyLib.Harmony? _standingFleetHarmony;
     private float _nextFleetRetry;
+    private float _nextConstructionRetry;
     internal bool CanRetainFleetMap { get; private set; }
     private MelonPreferences_Entry<bool>? _probeLogs;
     private MelonPreferences_Entry<bool>? _probeOnly;
     private HarmonyLib.Harmony? _cameraHarmony;
+    private HarmonyLib.Harmony? _mapInputHarmony;
     private HarmonyLib.Harmony? _viewportHarmony;
     private HarmonyLib.Harmony? _submarineViewportHarmony;
     private HarmonyLib.Harmony? _refreshProbeHarmony;
@@ -43,7 +46,21 @@ public sealed class Mod : MelonMod
         var preferences = MelonPreferences.CreateCategory("CampaignFleetManagement");
         _probeLogs = preferences.CreateEntry("ProbeLogs", true, description: "Log fleet port picker diagnostics.");
         _probeOnly = preferences.CreateEntry("ProbeOnly", false, description: "Run passive diagnostics without adding map selection.");
-        if (!ProbeOnly)
+        // 共用输入独立于常备舰队的附属存档。附属存档入口绑定失败时，仍可在地图分配原版完工港。
+        var mapInputHarmony = new HarmonyLib.Harmony(HarmonyInstance.Id + ".MapInput");
+        try
+        {
+            FleetPanelInput.Install(mapInputHarmony);
+            _mapInputHarmony = mapInputHarmony;
+            if (!ProbeOnly) Construction = new ConstructionPanel(this);
+            LoggerInstance.Msg("Shared campaign map input hooks installed.");
+        }
+        catch (Exception error)
+        {
+            mapInputHarmony.UnpatchSelf();
+            LoggerInstance.Error($"Campaign map input unavailable: {error}");
+        }
+        if (!ProbeOnly && _mapInputHarmony != null)
         {
             // 名册与选港分组安装。若本机构建的存档钩子不匹配，不向玩家开放无法保存的编制；
             // 同时撤销这一组已装钩子，其他补丁仍可独立使用。
@@ -54,7 +71,6 @@ public sealed class Mod : MelonMod
                 _fleetPersistence = new FleetPersistence(StandingFleets);
                 _fleetPersistence.Install(hooks);
                 FleetRepairHooks.Install(hooks);
-                FleetPanelInput.Install(hooks);
                 _standingFleetHarmony = hooks;
                 LoggerInstance.Msg("Standing fleet roster and campaign save hooks installed.");
             }
@@ -67,17 +83,19 @@ public sealed class Mod : MelonMod
                 LoggerInstance.Error($"Standing fleets unavailable: {error}");
             }
         }
-        try
+        if (_mapInputHarmony != null)
         {
-            PortSelectionPatches.Install(HarmonyInstance);
-            _installed = true;
-            LoggerInstance.Msg("Fleet port selection hooks installed.");
-        }
-        catch (Exception error)
-        {
-            // 安装可能在注册一部分入口后失败。撤回已注册的补丁，让原版菜单继续工作。
-            HarmonyInstance.UnpatchSelf();
-            LoggerInstance.Error($"Fleet port selection unavailable: {error}");
+            try
+            {
+                PortSelectionPatches.Install(HarmonyInstance);
+                _installed = true;
+                LoggerInstance.Msg("Fleet port selection hooks installed.");
+            }
+            catch (Exception error)
+            {
+                HarmonyInstance.UnpatchSelf();
+                LoggerInstance.Error($"Fleet port selection unavailable: {error}");
+            }
         }
 
         if (_installed)
@@ -147,6 +165,16 @@ public sealed class Mod : MelonMod
 
     public override void OnUpdate()
     {
+        if (Construction != null && UnityEngine.Time.unscaledTime >= _nextConstructionRetry)
+        {
+            try { Construction.Update(); }
+            catch (Exception error)
+            {
+                Construction.Hide();
+                _nextConstructionRetry = UnityEngine.Time.unscaledTime + 3f;
+                LoggerInstance.Warning($"Construction map roster update failed: {error}");
+            }
+        }
         if (StandingFleets != null && UnityEngine.Time.unscaledTime >= _nextFleetRetry)
         {
             try { StandingFleets.Update(); }
@@ -187,6 +215,9 @@ public sealed class Mod : MelonMod
         // 再还原界面并撤回由独立 Harmony ID 安装的补丁。
         Instance = null;
         _standingFleetHarmony?.UnpatchSelf();
+        _mapInputHarmony?.UnpatchSelf();
+        Construction?.Reset();
+        Construction = null;
         _fleetPersistence?.Dispose();
         StandingFleets?.Dispose();
         StandingFleets = null;

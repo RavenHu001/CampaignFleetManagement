@@ -44,15 +44,8 @@ internal sealed partial class StandingFleetController
     {
         // 暂停和退出确认都可能保留 WorldMap 页签。退出确认由 ShowMessageGeneric
         // 设置独立标志，不在 BasePopupWindow 的活动列表中，也不要求暂停菜单仍然打开。
-        if (manager.CurrentStateUI != GameManager.UIState.WorldMap || ui.isShownPopupMenu || ui.showMessageShow || ui.showHelpTopics
-            || _mod.Picker.IsPickingOnMap || BasePopupWindow.IsAnyPopupActive)
-            return false;
-        var map = ui.WorldMapWindow;
-        var settings = ui.SettingsMenu?.Root;
-        var saveLoad = ui.SaveLoad;
-        var world = ui.worldUi;
-        return world && world.activeInHierarchy && map && map.activeInHierarchy && !(settings && settings!.activeInHierarchy)
-            && !(saveLoad && saveLoad.gameObject.activeInHierarchy);
+        return !_mod.Picker.IsPickingOnMap && _mod.Construction?.HasOrder != true
+            && FleetPanelInput.SurfaceAvailable(manager, ui);
     }
 
     private bool CanUsePanel()

@@ -26,7 +26,7 @@ internal sealed class VesselCatalog
         var vessels = new Dictionary<string, FleetVessel>(StringComparer.Ordinal);
         var surfaceLimit = player.GetShipsMaxCrewForTaskForce();
         var subLimit = player.GetSubsMaxGroupSize();
-        foreach (var ship in ReadNative(player.fleetAll))
+        foreach (var ship in CampaignVessels.ReadNative(player.fleetAll))
         {
             if (!IsOwnedInService(ship, player) || ship.isDesign)
                 continue;
@@ -38,7 +38,7 @@ internal sealed class VesselCatalog
             vessels.Add(row.Id, row);
         }
 
-        foreach (var submarine in ReadNative(player.submarines))
+        foreach (var submarine in CampaignVessels.ReadNative(player.submarines))
         {
             if (!IsOwnedInService(submarine, player))
                 continue;
@@ -54,29 +54,11 @@ internal sealed class VesselCatalog
         Vessels = vessels;
     }
 
-    // IL2CPP 的泛型迭代器只在包装类上公开 Current；推进与释放需调用其原生基接口。
-    // 统一在 finally 释放 LINQ 迭代器，即便读取一艘舰时失败，也不跨帧保留游戏对象。
-    private static IEnumerable<T> ReadNative<T>(Il2CppSystem.Collections.Generic.IEnumerable<T> source)
-        where T : VesselEntity
-    {
-        var enumerator = source.GetEnumerator();
-        try
-        {
-            var cursor = enumerator.Cast<Il2CppSystem.Collections.IEnumerator>();
-            while (cursor.MoveNext())
-                yield return enumerator.Current;
-        }
-        finally
-        {
-            enumerator.Cast<Il2CppSystem.IDisposable>().Dispose();
-        }
-    }
-
     private static bool IsOwnedInService(VesselEntity vessel, Player player)
     {
         // fleetAll 也可能包含已除籍的船；维修、封存和改装中的现役船仍占原编制。
         // Player 是 IL2CPP 托管对象，同一个原生对象可能经不同包装返回。
-        return vessel && vessel.player?.Pointer == player.Pointer && !vessel.isTempForBattle
+        return CampaignVessels.IsOwned(vessel, player)
             && vessel.status is VesselEntity.Status.Normal or VesselEntity.Status.InSea
                 or VesselEntity.Status.Repairing or VesselEntity.Status.Mothballed
                 or VesselEntity.Status.LowCrew or VesselEntity.Status.Refit or VesselEntity.Status.Commissioning;
@@ -130,8 +112,7 @@ internal sealed class VesselCatalog
             return null;
         var player = G.ui?.GetPlayer();
         var data = CampaignController.Instance?.CampaignData;
-        if (player?.data == null || data?.VesselsByPlayer == null ||
-            !data.VesselsByPlayer.TryGetValue(player.data, out var owned) || owned == null)
+        if (player == null || data == null || CampaignVessels.Owned(data, player) is not { } owned)
             return null;
         for (int i = 0; i < owned.Count; i++)
         {
