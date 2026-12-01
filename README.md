@@ -71,4 +71,6 @@ dotnet build -c Release
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
+v0.3.0 开发包使用游戏副本和隔离战役存档验证。存档来源、运行目录和验证范围见[开发版隔离验证](docs/implemented/fleet-page-performance.md#开发版隔离验证)。
+
 [开发方案](docs/implemented/development-draft.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)

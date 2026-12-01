@@ -147,3 +147,14 @@ try {
 - 第三阶段探针和操作标记位于 `.local-tests/fleet-cache-probe/sms-validation/fleet-cache.log`。
 - v0.1.5 的潜艇开页和功能验证位于 `.local-tests/submarine-implementation/sms-validation-verified/submarines.log`，第 369 行起。同期水面舰队选港回归位于 `.local-tests/submarine-implementation/sms-surface-regression/submarines.log`。
 - 原版调用可查上一级开发目录的共享反编译输出 `../.uad-cpp2il-bundle/isil/IsilDump/Assembly-CSharp/`。其中 `UI.txt` 记录 `RefreshCampaignUI()` 和 `UpdateTabs()`，`CampaignFleetWindow.txt` 记录 `Show()`、`RefreshAllShipsUi()` 和 `BaseSort()`。
+
+### 开发版隔离验证
+
+v0.3.0 的自动实机验证使用本机隔离战役。起始样本为 `.local-tests/fleet-system/sub-fixture/save_0.bin`，同目录的 `save_0.bin.fleets.json` 是配套舰队文件，两者通过战役 SHA-256 配对。测试环境为 UAD 1.7.0.0、MelonLoader 0.7.3、SMS 1.7.3b（r11-beta2）及 TAF 3.22.0-SMS.2-rc41。
+
+验证时将战役、舰队附属文件和设置复制到 `.local-tests/release-030-smoke-sub-fixture/`，把开发版 ZIP 中的 DLL 装入游戏副本。探针通过 `CFM_CONSTRUCTION_CHECK` 将战役与设计读写指向独立运行目录。验证前后核对正式游戏的 Mod DLL 和正式档案目录内的存档及设置文件哈希，结果一致。
+
+| 验证范围 | 本机证据 |
+| --- | --- |
+| v0.3.0 开发包加载、地图名册输入、水面舰和潜艇完工港分配 | `.local-tests/release-030-smoke-sub-fixture/melon.log` 第 94 行记录版本，第 388–407 行记录实测结果。对照原版页的候选港，并通过地图港旗预览、取消和确认分配。 |
+| 舰队卡手势、卡旁管理及连续滚动 | `.local-tests/fleet-card-scroll-run/melon.log` 第 393–404 行。该轮从同一隔离战役样本复制起始存档，验证 150 毫秒双击判定、拖动排序、部分卡片右键命中，以及「+」和「未编组」固定。 |
