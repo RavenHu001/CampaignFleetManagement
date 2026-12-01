@@ -1,16 +1,16 @@
 # CampaignFleetManagement
 
-Ultimate Admiral: Dreadnoughts 战役 Mod。可在大地图上为单艘或多艘在建舰艇指定完工港，也可为单艘已服役水面舰调港。舰队页和潜艇页只激活可见行和少量缓冲行，保留原版滚动、排序和跨屏多选。
+Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和在建舰艇，可调遣整队或所选成员、批量分配完工港。舰队页和潜艇页只激活可见行和少量缓冲行，保留原版滚动、排序和跨屏多选。
 
 ## 下载与安装
 
-[常备舰队版 v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip) · [v0.1.5 ZIP](release/v0.1.5/CampaignFleetManagement-v0.1.5.zip) · [v0.1.5 DLL](release/v0.1.5/CampaignFleetManagement.dll) · [使用说明](release/v0.1.5/使用说明.txt) · [更新日志](CHANGELOG.md)
+[v0.3.0 开发版 ZIP](release/v0.3.0/CampaignFleetManagement-v0.3.0.zip) · [v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip) · [v0.1.5 ZIP](release/v0.1.5/CampaignFleetManagement-v0.1.5.zip) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 下载 ZIP 并解压，将其中的 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。也可以直接下载 DLL。更新时，关闭游戏并替换已有的同名 DLL。
-3. 启动游戏。在游戏目录下的 `MelonLoader/Latest.log` 中确认 `Campaign Fleet Management v0.1.5`。选港和潜艇页优化加载后，日志分别会显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
+3. 启动游戏。在游戏目录下的 `MelonLoader/Latest.log` 中确认 `Campaign Fleet Management v0.3.0`。选港和潜艇页优化加载后，日志分别会显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
-v0.1.5 基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3，在 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41 环境通过验证。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
+适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
 ## 游戏内使用
 
@@ -20,13 +20,13 @@ v0.1.5 基于 Windows x64 的 UAD 1.7.0.0（Steam build 20510515）和 MelonLoad
 
 在建舰艇会记录完工港，已服役水面舰会收到调港命令。地图候选港沿用原版列表。潜艇完工港和已服役水面舰单舰换港均由原版按容量筛选，批量分配会保留已指定潜艇的完工港。滚动时可用 Ctrl 继续选中其他行，原来的选择会保留。
 
-### 开发版常备舰队
+### 大地图常备舰队
 
-开发分支 `codex/standing-fleets` 的 `0.2.0-alpha.17` 已实现常备舰队管理首版，支持大地图名册、整队与所选舰调遣、随战役保存的待令和修后自动归队。当前开发版可单击舰队卡查看成员，再单击所选卡收起名册。双击定位旗舰，拖动卡片可排序。右击舰队卡可在卡片上方重命名、撤销整队命令或解散。将一艘或多艘舰艇拖到「+」，核对成员和队名后确认建队。拖到已有舰队卡可调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。[舰队栏操作说明](docs/implemented/fleet-dispatch-plan.md#大地图布局与选择)
+可在大地图上调遣整队或所选成员，待令随战役保存，并可设置修后自动归队。单击舰队卡查看成员，再单击所选卡收起名册。双击定位旗舰，拖动卡片可排序。底栏滑条可连续浏览舰队卡，两端的「+」和「未编组」固定。右击舰队卡可在卡片上方重命名、撤销整队命令或解散。将一艘或多艘舰艇拖到「+」可建队，拖到已有舰队卡可调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。[舰队栏操作说明](docs/implemented/fleet-dispatch-plan.md#大地图布局与选择)
 
 左侧名册的「港口状态」依次切换全部、在港和不在港。切换筛选会保留勾选，底部「清选」可清除整个选区。
 
-### 大地图在建舰（未发布）
+### 大地图在建舰
 
 战役大地图右侧国家概览下方的「在建舰」会向左打开名册。可查看本国在建水面舰和潜艇的进度、暂停状态及完工港，按舰种、建造状态和港口分配状态筛选，或搜索舰名、舰级、舰种和港名。
 
