@@ -37,6 +37,28 @@ internal sealed partial class FleetPanel
 
     private bool HasCommandStrip => HasMoveCommand || (_expanded && _editor == Editor.None && CurrentFleet != null);
 
+    internal bool BlocksConstructionDetails => _visible && RoleMenuOpen;
+    internal RosterVesselDetails.Dock? DetailDock
+    {
+        get
+        {
+            if (!_visible || !_expanded || PickingMovement) return null;
+            float edge = _editor == Editor.Create ? Creation.xMax : Roster.xMax;
+            if (_context != null) edge = Math.Max(edge, _context.Bounds.xMax);
+            bool canShow = _details.Enabled && _editor == Editor.None && _context == null && _fleetManagement == null
+                && !RoleMenuOpen && !TypeMenuOpen && !_sortMenuOpen && DetailVessel() != null;
+            return new(edge, canShow ? _details.Priority : 0);
+        }
+    }
+
+    private Rect? DetailsBounds() => DetailDock is { Priority: > 0 } own
+        ? RosterVesselDetails.PlaceSide(own, Mod.Instance?.Construction?.DetailDock ?? new(Width, 0),
+            RosterScroll.yMax, opensRight: true)
+        : null;
+
+    private FleetVessel? DetailVessel() => _checked.Count == 1
+        && _controller.Catalog.Vessels.TryGetValue(_checked[0], out var row) && MatchesVessel(row) ? row : null;
+
     private bool InsideLayout(Vector2 p) => PickingMovement ? CommandStrip.Contains(p) || InfoStrip.Contains(p)
         || PreviewBounds.Contains(p) : Dock.Contains(p) || (_expanded &&
         (Roster.Contains(p) || InfoStrip.Contains(p)
@@ -51,6 +73,7 @@ internal sealed partial class FleetPanel
         _dirty = false;
         var ui = _surface!;
         ui.Begin();
+        _details.BeginDraw();
         _hits.Clear();
         var fleet = CurrentFleet;
         if (PickingMovement)
@@ -182,16 +205,32 @@ internal sealed partial class FleetPanel
         float contentLeft = Roster.x + 10;
         float rowLeft = rows.Count > VisibleRows ? RosterScroll.xMax + 5 : contentLeft;
         float rowRight = Roster.xMax - 10;
+        var detail = DetailVessel();
+        bool hasTarget = detail != null;
+        var detailBounds = DetailsBounds();
+        _details.Load(rows.Skip(_rowOffset).Take(VisibleRows).Select(static row => row.Id),
+            detailBounds.HasValue ? detail!.Id : null, building: false);
         for (int i = 0; i < VisibleRows && _rowOffset + i < rows.Count; i++)
             DrawRow(rows[_rowOffset + i], fleet, new Rect(rowLeft, RosterScroll.y + 73 * i, rowRight - rowLeft, 69));
         if (rows.Count == 0) ui.Draw(new Rect(Roster.x + 6, 414, Roster.width - 12, 43), Panel, "当前列表中没有符合条件的舰艇。", 15);
         ui.Draw(new Rect(contentLeft, 704, Roster.width - 20, 1), Line, raycast: false);
         string count = rows.Count == 0 ? "0 艘" : $"{_rowOffset + 1}–{Math.Min(rows.Count, _rowOffset + VisibleRows)} / {rows.Count} 艘";
         var clear = new Rect(rowRight - 78, 710, 78, 28);
-        ui.Draw(new Rect(contentLeft, clear.y, clear.x - contentLeft - 6, clear.height), Panel,
+        var detailsButton = new Rect(clear.x - 64, clear.y, 58, clear.height);
+        ui.Draw(new Rect(contentLeft, clear.y, detailsButton.x - contentLeft - 6, clear.height), Panel,
             _checked.Count > 0 ? $"{count} · 已选 {_checked.Count}" : count, 14);
-        Control(clear, "清选", () => { _checked.Clear(); _focus = _anchor = null; });
+        Control(detailsButton, "详情", () => _details.Toggle(hasTarget),
+            active: detailBounds.HasValue || (_details.Enabled && !hasTarget),
+            enabled: _editor == Editor.None, id: "details");
+        Control(clear, "清选", () => { _checked.Clear(); _focus = _anchor = null; }, id: "clear-selection");
         DrawScrollbar(RosterScroll, rows.Count, VisibleRows, _rowOffset, offset => _rowOffset = offset);
+        if (detailBounds is { } bounds)
+        {
+            var close = _details.Draw(ui, bounds, detail!.Id, detail.Name, detail.Design, detail.Type,
+                RosterSort.Finite(detail.Tonnage), building: false, Pointer());
+            _hits.Add(new Hit(bounds, Area.Control, "details-panel", null));
+            Control(close, "×", _details.Disable, id: "close-details");
+        }
 
         if (EditingVessel)
         {
@@ -309,11 +348,14 @@ internal sealed partial class FleetPanel
         }
         ui.Draw(new Rect(detailX, y + 26, detailRight - detailX, 20), color, detail, 14, ink: Muted);
         var damageInk = v.Damage.EndsWith('%') && v.Damage != "0%" ? Officer : Ink;
-        float statWidth = (right - left) / 4;
+        const float monthlyWidth = 124, crewWidth = 100;
+        float statWidth = (right - left - monthlyWidth - crewWidth) / 3;
         ui.Draw(new Rect(left, y + 48, statWidth, 21), color, $"舰损 {v.Damage}", 13, ink: damageInk);
         ui.Draw(new Rect(left + statWidth, y + 48, statWidth, 21), color, $"弹药 {v.Ammo}", 13, ink: v.Ammo == "—" ? Muted : Ink);
         ui.Draw(new Rect(left + statWidth * 2, y + 48, statWidth, 21), color, $"燃料 {v.Fuel}", 13);
-        ui.Draw(new Rect(left + statWidth * 3, y + 48, statWidth, 21), color, $"船员 {v.Crew}", 13);
+        ui.Draw(new Rect(left + statWidth * 3, y + 48, crewWidth, 21), color, $"船员 {v.Crew}", 13);
+        ui.Draw(new Rect(right - monthlyWidth, y + 48, monthlyWidth, 21), color, $"月费 {_details.CardAmount(v.Id)}",
+            13, ink: Accent);
         _hits.Add(new Hit(row, Area.Row, v.Id, null));
     }
 

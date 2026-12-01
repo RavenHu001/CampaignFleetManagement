@@ -15,6 +15,7 @@ internal sealed partial class ConstructionPanel
     private readonly Mod _mod;
     private readonly List<GameObject> _markers = new();
     private readonly List<string> _selected = new();
+    private readonly RosterVesselDetails _details = new();
     private MapPanelSurface? _surface;
     // _rows 是当前战役的完整快照，_filtered 是已排序的可选行。滚动只切换显示区间。
     private ConstructionVessel[] _rows = Array.Empty<ConstructionVessel>();
@@ -37,7 +38,8 @@ internal sealed partial class ConstructionPanel
         && (ui.Search.isFocused || (_renameInput && _renameInput!.isFocused)) && CanUseMap();
     internal bool EscapeConsumed => _escapeFrame == Time.frameCount;
     internal bool HasEscapeInteraction => _visible && _open
-        && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _sortMenuOpen || _press != null || _rightCaptured);
+        && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _sortMenuOpen
+            || _details.Bounds.HasValue || _press != null || _rightCaptured);
     internal bool OwnsPointer => _visible && CanUseMap() && (_press != null || _rightCaptured
         || _menu != null || _renameId != null || _sortMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
 
@@ -103,6 +105,7 @@ internal sealed partial class ConstructionPanel
             _search = _surface.Search.text;
             ApplyFilters();
         }
+        if (DetailsBounds() != _details.Bounds || _details.UpdateHover(Pointer())) _dirty = true;
         if (_dirty) Render();
         if (Input.GetKeyDown(KeyCode.Escape)) FleetPanelInput.HandleEscape();
         _wasEditing = EditingText;
@@ -116,6 +119,8 @@ internal sealed partial class ConstructionPanel
             .ThenBy(row => row.Months ?? int.MaxValue).ThenBy(row => row.Name, StringComparer.CurrentCulture)
             .ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
         _nextRefresh = Time.unscaledTime + 2f;
+        _details.Invalidate();
+        if (_open) _dirty = true;
         if (_rows.SequenceEqual(rows)) return;
         _rows = rows;
         ApplyFilters(resetScroll: false);
@@ -158,9 +163,24 @@ internal sealed partial class ConstructionPanel
     private void SelectRow(string id, bool range, bool toggle)
     {
         if (HasOrder) return;
+        var previous = _focus;
         _focus = RosterSelection.Select(_filtered, static row => row.Id, _selected, ref _anchor, id, range, toggle);
+        if (_selected.Count == 1 && _focus != previous) _details.Touch();
         _status = "";
         _dirty = true;
+    }
+
+    private void ClickRow(string id)
+    {
+        if (HasOrder) return;
+        bool range = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        bool toggle = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+        if (!range && !toggle && _selected.Contains(id))
+        {
+            _focus = RosterSelection.Deselect(_selected, ref _anchor, _focus, id);
+            _status = "";
+        }
+        else SelectRow(id, range, toggle);
     }
 
     private void Toggle()
@@ -286,6 +306,7 @@ internal sealed partial class ConstructionPanel
         else if (_typeMenu) _typeMenu = false;
         else if (_sortMenuOpen) CloseSortMenu();
         else if (EditingText || _wasEditing) _surface!.Search.DeactivateInputField();
+        else if (_details.Bounds.HasValue) _details.Disable();
         else if (_press == null && !_rightCaptured) Toggle();
         _press = null;
         _rightPress = null;
@@ -307,6 +328,7 @@ internal sealed partial class ConstructionPanel
         CancelPicking();
         CloseActions();
         CloseSortMenu();
+        _details.BeginDraw();
         _visible = _wasEditing = _typeMenu = _rightCaptured = false;
         _press = null;
         _rightPress = null;
@@ -326,6 +348,8 @@ internal sealed partial class ConstructionPanel
         _renameInput = null;
         _open = false;
         _rosterSort = default;
+        _details.Disable();
+        _details.Invalidate();
         _context = default;
         _offset = _typeOffset = _portFilter = _buildFilter = 0;
         _escapeFrame = _releaseFrame = -1;

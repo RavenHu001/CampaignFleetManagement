@@ -21,7 +21,23 @@ internal sealed partial class ConstructionPanel
         Action<int>? ScrollTo = null, string? VesselId = null);
     private sealed record Press(Hit? Hit, Vector2 ScreenPoint, float Grab);
 
-    private bool Inside(Vector2 pointer) => _entry.Contains(pointer) || (_open && _panel.Contains(pointer));
+    private bool Inside(Vector2 pointer) => _entry.Contains(pointer) || (_open && (_panel.Contains(pointer) || _details.Contains(pointer)));
+
+    internal RosterVesselDetails.Dock? DetailDock
+    {
+        get
+        {
+            if (!_visible || !_open) return null;
+            bool canShow = _selected.Count == 1 && !HasOrder && !HasAction && !_sortMenuOpen && !_typeMenu
+                && _mod.StandingFleets?.BlocksConstructionDetails != true;
+            return new(_panel.xMin, canShow ? _details.Priority : 0);
+        }
+    }
+
+    private Rect? DetailsBounds() => DetailDock is { Priority: > 0 } own
+        ? RosterVesselDetails.PlaceSide(own, _mod.StandingFleets?.DetailDock ?? new(0, 0),
+            _panel.yMax - 67, opensRight: false)
+        : null;
 
     private static bool Measure(Ui ui, out Rect entry, out Rect panel)
     {
@@ -75,6 +91,7 @@ internal sealed partial class ConstructionPanel
         _hits.Clear();
         var ui = _surface!;
         ui.Begin();
+        _details.BeginDraw();
         Button("entry", _entry, Text("在建舰", "Ships under construction"), Toggle, active: _open);
         if (!_open)
         {
@@ -111,8 +128,18 @@ internal sealed partial class ConstructionPanel
             2 => Text("已暂停", "Paused"),
             _ => Text("所有建造状态", "Any build status")
         }, () => { _typeMenu = false; _buildFilter = (_buildFilter + 1) % 3; ApplyFilters(); }, _buildFilter != 0, !HasOrder);
-        DrawRows(x, y + 108, w);
-        DrawFooter(x, _panel.yMax - 62, w);
+        var detail = _selected.Count == 1 ? _filtered.FirstOrDefault(row => row.Id == _selected[0]) : null;
+        var detailBounds = DetailsBounds();
+        DrawRows(x, y + 108, w, detailBounds.HasValue ? detail!.Id : null);
+        float footer = _panel.yMax - 62;
+        DrawFooter(x, footer, w, detail != null, detailBounds.HasValue);
+        if (detailBounds is { } bounds)
+        {
+            var close = _details.Draw(ui, bounds, detail!.Id, detail.Name, detail.Design, detail.Type,
+                detail.Tonnage, building: true, Pointer());
+            _hits.Add(new Hit("details-panel", bounds, null));
+            Button("close-details", close, "×", _details.Disable);
+        }
         if (_typeMenu) DrawTypes(typeBounds);
         DrawVesselMenu();
         ui.Search.interactable = !HasOrder && !HasAction && !_sortMenuOpen;
@@ -122,13 +149,14 @@ internal sealed partial class ConstructionPanel
         ui.End();
     }
 
-    private void DrawRows(float x, float y, float width)
+    private void DrawRows(float x, float y, float width, string? detailId)
     {
         var ui = _surface!;
         // 行控件按屏内位置复用，命中项按舰艇 GUID 记录。刷新后原位置可能已显示另一艘舰。
         var track = new Rect(x + width - 12, y, 12, _panel.yMax - 67 - y);
         _visibleRows = Math.Max(1, (int)((track.height + 4) / RowHeight));
         _offset = Math.Clamp(_offset, 0, Math.Max(0, _filtered.Length - _visibleRows));
+        _details.Load(_filtered.Skip(_offset).Take(_visibleRows).Select(static row => row.Id), detailId, building: true);
         if (_filtered.Length == 0)
             ui.Draw(new Rect(x, y + 12, width, 35), Panel, _rows.Length == 0
                 ? Text("本国暂无在建舰艇。", "Your navy has no ships under construction.")
@@ -155,22 +183,24 @@ internal sealed partial class ConstructionPanel
             string port = row.PortName ?? (row.CanAssign ? Text("未分配", "Unassigned") : "—");
             ui.Draw(new Rect(x + 7, bounds.y + 24, half, 17), fill, string.IsNullOrEmpty(row.Design) ? "—" : row.Design, 13, ink: Muted);
             ui.Draw(new Rect(x + 7, bounds.y + 41, half, 18), fill, status, 13, ink: row.Paused ? Muted : Ink);
-            ui.Draw(new Rect(x + 9 + half, bounds.y + 31, half - 2, 24), fill,
+            var portBounds = new Rect(x + 9 + half, bounds.y + 24, half - 2, 17);
+            ui.Draw(portBounds, fill,
                 Text($"完工港 · {port}", $"Port · {port}"), 13, ink: row.PortId == null ? Muted : Ink);
-            _hits.Add(new Hit(row.Id, bounds, () => SelectRow(row.Id,
-                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift),
-                Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)), VesselId: row.Id));
+            string amount = _details.CardAmount(row.Id);
+            ui.Draw(new Rect(portBounds.x, bounds.y + 41, portBounds.width, 18), fill,
+                Text($"月费 {amount}", $"Cost {amount}"), 13, ink: Accent);
+            _hits.Add(new Hit(row.Id, bounds, () => ClickRow(row.Id), VesselId: row.Id));
         }
         if (scroll != null) DrawScroll(scroll, value => SetOffset(value, false));
     }
 
-    private void DrawFooter(float x, float y, float width)
+    private void DrawFooter(float x, float y, float width, bool hasTarget, bool showingDetails)
     {
         var ui = _surface!;
         ui.Draw(new Rect(x, y, width, 1), Line, raycast: false);
-        ui.Draw(new Rect(x, y + 3, width, 21), Panel, _status, 14, ink: Muted);
         if (_order is { } order)
         {
+            ui.Draw(new Rect(x, y + 3, width, 21), Panel, _status, 14, ink: Muted);
             ui.Draw(new Rect(x, y + 26, width - 200, 29), Panel,
                 Text($"待分配 {order.Batch.Length} 艘", $"Assign {order.Batch.Length} vessels"), 14);
             Button("cancel", new Rect(x + width - 188, y + 26, 71, 29), Text("取消", "Cancel"), CancelFromPanel);
@@ -178,16 +208,29 @@ internal sealed partial class ConstructionPanel
                 Confirm, active: _portId != null, enabled: _portId != null);
             return;
         }
+        var assignButton = new Rect(x + width - 127, y + 26, 127, 29);
+        var clearButton = new Rect(assignButton.x - 71, assignButton.y, 65, assignButton.height);
+        var detailsButton = new Rect(clearButton.x - 64, clearButton.y, 58, clearButton.height);
         var count = _selected.Count;
-        ui.Draw(new Rect(x, y + 26, width - 207, 29), Panel,
-            Text($"显示 {_filtered.Length}/{_rows.Length} · 已选 {count}", $"{_filtered.Length}/{_rows.Length} shown · {count} selected"), 14);
-        Button("clear", new Rect(x + width - 198, y + 26, 65, 29), Text("清选", "Clear"), () =>
+        float countWidth = detailsButton.x - x - 8;
+        bool narrow = countWidth < 150;
+        string counts = narrow
+            ? Text($"{_filtered.Length}/{_rows.Length} · 选 {count}", $"{_filtered.Length}/{_rows.Length} · {count} sel.")
+            : Text($"显示 {_filtered.Length}/{_rows.Length} · 已选 {count}", $"{_filtered.Length}/{_rows.Length} shown · {count} selected");
+        const float narrowCountWidth = 116;
+        ui.Draw(narrow ? new Rect(x, y + 3, narrowCountWidth, 21)
+            : new Rect(x, detailsButton.y, countWidth, detailsButton.height), Panel, counts, 14);
+        float statusX = narrow ? x + narrowCountWidth + 5 : x;
+        ui.Draw(new Rect(statusX, y + 3, x + width - statusX, 21), Panel, _status, 14, ink: Muted);
+        Button("details", detailsButton, Text("详情", "Details"), () => _details.Toggle(hasTarget),
+            showingDetails || (_details.Enabled && !hasTarget), !HasAction);
+        Button("clear", clearButton, Text("清选", "Clear"), () =>
         {
             _selected.Clear();
             _anchor = _focus = null;
             _status = "";
         }, enabled: count != 0);
-        Button("assign", new Rect(x + width - 127, y + 26, 127, 29), Text("分配完工港", "Assign port"), BeginPicking,
+        Button("assign", assignButton, Text("分配完工港", "Assign port"), BeginPicking,
             enabled: _filtered.Any(row => row.CanAssign && _selected.Contains(row.Id)));
     }
 

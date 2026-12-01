@@ -17,17 +17,18 @@ internal sealed partial class FleetPanel
     private int _scrapOffset;
     private List<FleetVessel> _filteredRows = new();
     private readonly List<string> _checked = new();
+    private readonly RosterVesselDetails _details = new();
     private List<FleetVessel> _unassigned = new();
     private bool _visible, _expanded, _dirty = true, _captured, _dragging;
     private int _revision = -1, _rowOffset, _chosenOffset, _releaseFrame = -1;
     private float _cardOffset;
     private string _search = "", _notice = "", _hint = "";
-    private const float DoubleClickInterval = .4f;
-    private const float FleetCardDoubleClickInterval = .15f;
+    private const float DoubleClickInterval = .15f;
     private Area _lastClickKind;
     private float _lastClickTime;
     private float? _deselectAt;
-    private bool _cardDoublePress;
+    private (string Id, float At)? _rowDeselect;
+    private bool _doublePress;
     private Vector2 _press;
     private Hit? _pressed;
     private List<string>? _payload;
@@ -38,6 +39,11 @@ internal sealed partial class FleetPanel
     private sealed record Hit(Rect Bounds, Area Kind, string? Id, Action? Click, ScrollTrack? Track = null);
 
     internal FleetPanel(StandingFleetController controller) => _controller = controller;
+    internal void RefreshVesselDetails()
+    {
+        _details.Invalidate();
+        if (_expanded && !PickingMovement) _dirty = true;
+    }
     internal bool EditingText => _visible && _surface is { Alive: true } ui && (ui.Name.isFocused || ui.Search.isFocused);
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
@@ -45,7 +51,8 @@ internal sealed partial class FleetPanel
         || _fleetManagement != null || EditingVessel || TypeMenuOpen || RoleMenuOpen || _sortMenuOpen
         || _releaseFrame == Time.frameCount || Inside(Pointer()));
     private bool EditingVessel => _editor is Editor.RenameShip or Editor.ScrapShip;
-    private bool Inside(Vector2 p) => InsideLayout(p) || (_expanded && (TypeMenuContains(p) || SortMenuContains(p)))
+    private bool Inside(Vector2 p) => InsideLayout(p) || _details.Contains(p)
+        || (_expanded && (TypeMenuContains(p) || SortMenuContains(p)))
         || (_context != null && _context.Bounds.Contains(p)) || (_fleetManagement?.Bounds.Contains(p) == true)
         || (RoleMenuOpen && RoleBounds.Contains(p));
 
@@ -69,6 +76,7 @@ internal sealed partial class FleetPanel
         {
             _revision = _controller.Revision;
             _rosterView = null;
+            RefreshVesselDetails();
             // 右键命令绑定打开时的职务和勾选；编制变化后应重新选取。拖动允许舰况刷新，
             // 只有拖动成员消失或其原归属已改变才取消手势。
             CloseContext();
@@ -109,10 +117,12 @@ internal sealed partial class FleetPanel
             _dirty = true;
         }
         if (Time.unscaledTime >= _nextRoleRefresh) RefreshRoleSummary();
+        if (DetailsBounds() != _details.Bounds || _details.UpdateHover(Pointer())) _dirty = true;
         if (_dirty) Render();
         UpdateMoveMarker();
         PointerInput();
         FinishCardClick(Time.unscaledTime);
+        FinishRowClick(Time.unscaledTime);
         if (_dirty) Render();
     }
 
@@ -133,6 +143,8 @@ internal sealed partial class FleetPanel
         _textWasFocused = false;
         _lastClick = null;
         _deselectAt = null;
+        _rowDeselect = null;
+        _details.BeginDraw();
         _visible = false;
         _surface?.SetVisible(false);
     }
@@ -148,6 +160,8 @@ internal sealed partial class FleetPanel
         _unassigned.Clear();
         _rosterView = null;
         _rosterSort = default;
+        _details.Disable();
+        _details.Invalidate();
         _expanded = false;
         _editor = Editor.None;
         _rowOffset = 0;
@@ -164,6 +178,7 @@ internal sealed partial class FleetPanel
         _fleet = id;
         _anchor = _editedShip = _focus = _lastClick = null;
         _deselectAt = null;
+        _rowDeselect = null;
         _scrapReview = null;
         _checked.Clear();
         _rowOffset = 0;
@@ -215,21 +230,23 @@ internal sealed partial class FleetPanel
     {
         // 卡片会在第一次单击时重建名册，按类型与持久 ID 识别第二击。
         float now = Time.unscaledTime;
-        bool repeat = _lastClick == hit.Id && _lastClickKind == hit.Kind && now - _lastClickTime <= DoubleClickInterval;
         _lastClick = null;
         if (hit.Kind == Area.Row && hit.Id != null)
         {
             bool range = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool toggle = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-            SelectRow(hit.Id, range, toggle);
-            if (range || toggle) return;
-            if (repeat) { _controller.Locate(hit.Id); return; }
+            _rowDeselect = null;
+            if (range || toggle) { SelectRow(hit.Id, range, toggle); return; }
+            if (_doublePress) { _controller.Locate(hit.Id); return; }
+            // 已选行先保留到双击窗口结束，期间仍可从原选区开始拖放。
+            if (_checked.Contains(hit.Id)) _rowDeselect = (hit.Id, now + DoubleClickInterval);
+            else SelectRow(hit.Id, false, false);
         }
         else if (hit.Kind == Area.Card)
         {
             if (!_expanded || _fleet != hit.Id) Select(hit.Id);
             else if (hit.Id == null) { DeselectFleet(); return; }
-            else if (_cardDoublePress)
+            else if (_doublePress)
             {
                 _deselectAt = null;
                 if (CurrentFleet?.Flagship is { } flagship) _controller.Locate(flagship);
@@ -237,7 +254,7 @@ internal sealed partial class FleetPanel
                 return;
             }
             // 首击松手后给第二次按下留出窗口，确认双击仍需原卡片上松手。
-            else _deselectAt = now + FleetCardDoubleClickInterval;
+            else _deselectAt = now + DoubleClickInterval;
         }
         else { hit.Click?.Invoke(); return; }
         _lastClick = hit.Id;
@@ -251,10 +268,21 @@ internal sealed partial class FleetPanel
             DeselectFleet();
     }
 
+    private void FinishRowClick(float now, bool force = false)
+    {
+        if (_rowDeselect is not { } pending || (!force && now <= pending.At) || _captured || _rightCaptured) return;
+        _rowDeselect = null;
+        _lastClick = null;
+        _focus = RosterSelection.Deselect(_checked, ref _anchor, _focus, pending.Id);
+        _dirty = true;
+    }
+
     private void SelectRow(string id, bool range, bool toggle)
     {
         // Shift 按当前筛选后的完整显示顺序取区间，包含其他页；锚点被过滤后从本行重新开始。
+        var previous = _focus;
         _focus = RosterSelection.Select(_filteredRows, static row => row.Id, _checked, ref _anchor, id, range, toggle);
+        if (_checked.Count == 1 && _focus != previous) _details.Touch();
         _dirty = true;
     }
 

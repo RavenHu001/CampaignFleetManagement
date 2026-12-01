@@ -35,6 +35,8 @@ internal sealed partial class StandingFleetController
     internal bool OwnsPointer => _visible && _panel.OwnsPointer && CanUsePanel();
     internal bool EditingText => _visible && _panel.EditingText && CanUsePanel();
     internal bool PickingMovement => _visible && _panel.PickingMovement && CanUsePanel();
+    internal RosterVesselDetails.Dock? DetailDock => _panel.DetailDock;
+    internal bool BlocksConstructionDetails => _panel.BlocksConstructionDetails;
     internal void PickPort(PortElement port) => _panel.PickPort(port);
     internal bool WantsEscape => _visible && _panel.WantsEscape && CanUsePanel();
     internal string? OwnerOf(string vesselId) => _roster.OwnerOf(vesselId);
@@ -167,6 +169,7 @@ internal sealed partial class StandingFleetController
         var surfaceLimit = Catalog.SurfaceLimit;
         var subLimit = Catalog.SubLimit;
         Catalog.Refresh(player);
+        _panel.RefreshVesselDetails();
         var current = Catalog.Vessels;
         if (previous.Count != current.Count || surfaceLimit != Catalog.SurfaceLimit || subLimit != Catalog.SubLimit
             || previous.Any(entry => !current.TryGetValue(entry.Key, out var value) || entry.Value != value))
