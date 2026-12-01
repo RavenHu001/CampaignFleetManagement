@@ -60,32 +60,20 @@ internal static class ConstructionPorts
         batch = new List<VesselEntity>();
         source = null;
         reason = Text("请选择尚未分配完工港的舰艇。", "Select a vessel awaiting a completion port.");
-        if (selected.Count == 0 || CampaignVessels.Owned(data, player) is not { } owned)
+        if (selected.Count == 0)
             return false;
 
-        // 从当前战役按 GUID 重新解析。选港期间保存的是 ID，舰艇包装和原生引用只在此次调用中使用。
-        var selection = new HashSet<string>(selected, StringComparer.Ordinal);
-        var matches = new Dictionary<string, VesselEntity>(StringComparer.Ordinal);
-        for (int index = 0; index < owned.Count && matches.Count < selection.Count; index++)
-        {
-            var vessel = owned[index];
-            if (!CampaignVessels.IsOwned(vessel, player) || !vessel.isBuilding)
-                continue;
-            var id = vessel.id.ToString();
-            if (selection.Contains(id) && vessel.TryCast<Ship>() is not { isDesign: true })
-                matches.TryAdd(id, vessel);
-        }
-        if (matches.Count != selection.Count)
+        if (ConstructionVessels.Resolve(data, player, selected) is not { } vessels)
         {
             reason = Text("在建舰艇已变化，请重新选择。", "Construction has changed. Select vessels again.");
             return false;
         }
 
         // 原版水面舰与潜艇分别批量选港。当前焦点若已分配，使用选区里第一艘具备资格的同类舰。
-        bool submarines = matches[selected[0]].TryCast<Submarine>() != null;
-        foreach (var id in selected)
+        bool submarines = vessels[0].TryCast<Submarine>() != null;
+        for (int index = 0; index < vessels.Length; index++)
         {
-            var vessel = matches[id];
+            var vessel = vessels[index];
             if ((vessel.TryCast<Submarine>() != null) != submarines)
             {
                 reason = Text("请分别为水面舰和潜艇分配完工港。", "Assign surface ships and submarines separately.");
@@ -94,7 +82,7 @@ internal static class ConstructionPorts
             if (!ConstructionVessels.CanAssign(vessel))
                 continue;
             batch.Add(vessel);
-            if (source == null || id == focus)
+            if (source == null || selected[index] == focus)
                 source = vessel;
         }
         return source != null;

@@ -127,7 +127,7 @@ internal class MapPanelSurface
         return label;
     }
 
-    protected TMP_InputField MakeInput(string name, string hint)
+    internal TMP_InputField MakeInput(string name, string hint)
     {
         var rect = Child(_root, name);
         var image = rect.gameObject.AddComponent<Image>();

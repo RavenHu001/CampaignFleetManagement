@@ -33,12 +33,13 @@ internal sealed partial class ConstructionPanel
 
     internal bool HasOrder => _order != null;
     internal bool Picking => HasOrder && _visible && CanUseMap();
-    internal bool EditingText => _visible && _surface is { Alive: true } ui && ui.Search.isFocused && CanUseMap();
+    internal bool EditingText => _visible && _surface is { Alive: true } ui
+        && (ui.Search.isFocused || (_renameInput && _renameInput!.isFocused)) && CanUseMap();
     internal bool EscapeConsumed => _escapeFrame == Time.frameCount;
     internal bool HasEscapeInteraction => _visible && _open
-        && (HasOrder || EditingText || _wasEditing || _typeMenu || _press != null || _rightCaptured);
+        && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _press != null || _rightCaptured);
     internal bool OwnsPointer => _visible && CanUseMap() && (_press != null || _rightCaptured
-        || _releaseFrame == Time.frameCount || Inside(Pointer()));
+        || _menu != null || _releaseFrame == Time.frameCount || Inside(Pointer()));
 
     private bool CanUseMap()
     {
@@ -66,12 +67,15 @@ internal sealed partial class ConstructionPanel
         {
             if (HasOrder) _status = "";
             CancelPicking();
+            CloseActions();
             _nextRefresh = 0;
             _context = context;
         }
         if (_surface is not { Alive: true })
         {
             _surface?.Dispose();
+            CloseActions();
+            _renameInput = null;
             _surface = new MapPanelSurface("CFM_ConstructionPanel", 161,
                 Text("舰名 / 舰级 / 舰种 / 完工港", "Name / class / type / port"));
             _surface.Search.text = _search;
@@ -136,6 +140,7 @@ internal sealed partial class ConstructionPanel
         _selected.RemoveAll(id => !visibleIds.Contains(id));
         if (_anchor != null && !visibleIds.Contains(_anchor)) _anchor = null;
         if (_focus != null && !visibleIds.Contains(_focus)) _focus = null;
+        if (_menu is { } menu && !menu.Selected.All(_selected.Contains)) CloseActions();
         if (resetScroll) _offset = 0;
         _dirty = true;
     }
@@ -160,6 +165,7 @@ internal sealed partial class ConstructionPanel
         else
         {
             _surface?.Search.DeactivateInputField();
+            CloseActions();
             CancelPicking();
         }
         _dirty = true;
@@ -171,7 +177,7 @@ internal sealed partial class ConstructionPanel
 
     private void BeginPicking()
     {
-        if (!_open || HasOrder || CampaignController.Instance is not { } campaign || G.ui?.GetPlayer() is not { } player
+        if (!_open || HasOrder || HasAction || CampaignController.Instance is not { } campaign || G.ui?.GetPlayer() is not { } player
             || !SameContext(campaign, player))
             return;
         // 选港可跨多帧。请求只保留舰艇 GUID 与港口 ID，确认时再查原生对象。
@@ -267,10 +273,12 @@ internal sealed partial class ConstructionPanel
         if (!_visible || !_open || !CanUseMap()) return false;
         _escapeFrame = Time.frameCount;
         if (HasOrder) CancelFromPanel();
+        else if (HasAction) CloseActions();
         else if (_typeMenu) _typeMenu = false;
         else if (EditingText || _wasEditing) _surface!.Search.DeactivateInputField();
         else if (_press == null && !_rightCaptured) Toggle();
         _press = null;
+        _rightPress = null;
         _rightCaptured = false;
         _dirty = true;
         return true;
@@ -284,11 +292,13 @@ internal sealed partial class ConstructionPanel
     internal void Hide()
     {
         // 暂时切页或打开模态窗时保留浏览状态，立即释放选港、射线检测和 TMP 输入焦点。
-        if (!_visible && !HasOrder && _markers.Count == 0) return;
+        if (!_visible && !HasOrder && !HasAction && _markers.Count == 0) return;
         if (HasOrder) _status = "";
         CancelPicking();
+        CloseActions();
         _visible = _wasEditing = _typeMenu = _rightCaptured = false;
         _press = null;
+        _rightPress = null;
         if (_surface is { Alive: true } ui)
         {
             ui.Search.DeactivateInputField();
@@ -302,6 +312,7 @@ internal sealed partial class ConstructionPanel
         Hide();
         _surface?.Dispose();
         _surface = null;
+        _renameInput = null;
         _open = false;
         _context = default;
         _offset = _typeOffset = _portFilter = _buildFilter = 0;

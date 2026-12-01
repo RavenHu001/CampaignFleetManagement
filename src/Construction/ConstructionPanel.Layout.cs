@@ -15,10 +15,11 @@ internal sealed partial class ConstructionPanel
     private static readonly Color ControlFill = new(.175f, .247f, .276f);
     private readonly List<Hit> _hits = new();
     private Rect _entry, _panel, _typesBounds;
-    private Press? _press;
+    private Press? _press, _rightPress;
     private bool _rightCaptured;
     private int _visibleRows, _typeMaximum;
-    private sealed record Hit(string Key, Rect Bounds, Action? Click, PanelScroll? Scroll = null, bool TypeScroll = false);
+    private sealed record Hit(string Key, Rect Bounds, Action? Click, PanelScroll? Scroll = null,
+        Action<int>? ScrollTo = null, string? VesselId = null);
     private sealed record Press(Hit? Hit, Vector2 ScreenPoint, float Grab);
 
     private bool Inside(Vector2 pointer) => _entry.Contains(pointer) || (_open && _panel.Contains(pointer));
@@ -88,6 +89,13 @@ internal sealed partial class ConstructionPanel
         float x = _panel.x + 10, y = _panel.y, w = _panel.width - 20;
         ui.Draw(new Rect(x, y + 5, w - 44, 32), Panel, Text("在建舰", "Ships under construction"), 19, bold: true);
         Button("close", new Rect(x + w - 35, y + 6, 35, 29), "×", Toggle);
+        if (EditingAction)
+        {
+            ui.Search.gameObject.SetActive(false);
+            DrawActionEditor(x, y + 42, w);
+            ui.End();
+            return;
+        }
         float filterWidth = (w - 12) / 3;
         var typeBounds = new Rect(x, y + 75, filterWidth, 27);
         Button("types", typeBounds, TypeLabel(), ToggleTypes, _typeMenu || _type.Length != 0, !HasOrder);
@@ -106,7 +114,8 @@ internal sealed partial class ConstructionPanel
         DrawRows(x, y + 108, w);
         DrawFooter(x, _panel.yMax - 62, w);
         if (_typeMenu) DrawTypes(typeBounds);
-        ui.Search.interactable = !HasOrder;
+        DrawVesselMenu();
+        ui.Search.interactable = !HasOrder && _menu == null;
         ui.Input(ui.Search, new Rect(x, y + 39, w, 29));
         ui.End();
     }
@@ -148,9 +157,9 @@ internal sealed partial class ConstructionPanel
                 Text($"完工港 · {port}", $"Port · {port}"), 13, ink: row.PortId == null ? Muted : Ink);
             _hits.Add(new Hit(row.Id, bounds, () => SelectRow(row.Id,
                 Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift),
-                Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))));
+                Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)), VesselId: row.Id));
         }
-        if (scroll != null) DrawScroll(scroll);
+        if (scroll != null) DrawScroll(scroll, value => SetOffset(value, false));
     }
 
     private void DrawFooter(float x, float y, float width)
@@ -221,20 +230,21 @@ internal sealed partial class ConstructionPanel
         }
         var track = new Rect(_typesBounds.xMax - 15, _typesBounds.y + 62, 10, 29 * count);
         if (PanelScroll.Create(track, options.Length, shown, _typeOffset) is { } scroll)
-            DrawScroll(scroll, typeScroll: true);
+            DrawScroll(scroll, value => SetOffset(value, true));
     }
 
-    private void DrawScroll(PanelScroll scroll, bool typeScroll = false)
+    private void DrawScroll(PanelScroll scroll, Action<int> setOffset)
     {
         _surface!.Draw(scroll.Bounds, Cell);
         _surface.Draw(Inset(scroll.Thumb, 2), Muted, raycast: false);
-        _hits.Add(new Hit("scroll", scroll.Bounds, null, scroll, typeScroll));
+        _hits.Add(new Hit("scroll", scroll.Bounds, null, scroll, setOffset));
     }
 
-    private void Button(string id, Rect bounds, string label, Action click, bool active = false, bool enabled = true)
+    private void Button(string id, Rect bounds, string label, Action click, bool active = false,
+        bool enabled = true, bool danger = false)
     {
         _surface!.Draw(bounds, active ? Accent : Line);
-        _surface.Draw(Inset(bounds, 1), active ? Active : enabled ? ControlFill : Cell,
+        _surface.Draw(Inset(bounds, 1), active ? Active : enabled ? danger ? Warning : ControlFill : Cell,
             label, 15, true, ink: enabled ? Ink : Muted, bold: active);
         _hits.Add(new Hit(id, bounds, enabled ? click : null));
     }
@@ -256,13 +266,15 @@ internal sealed partial class ConstructionPanel
         var screenPoint = (Vector2)Input.mousePosition;
         var pointer = FromScreen(screenPoint);
         var inside = Inside(pointer);
-        if (Input.GetMouseButtonDown(1)) _rightCaptured = inside;
-        if (_rightCaptured && !Input.GetMouseButton(1))
-        {
-            _rightCaptured = false;
-            _releaseFrame = Time.frameCount;
-        }
         var hit = HitAt(pointer);
+        if (HandleRightPointer(pointer, screenPoint, hit, inside)) return;
+        if (Input.GetMouseButtonDown(0) && _menu is { } menu && !menu.Bounds.Contains(pointer))
+        {
+            // 菜单外点击只收起菜单。按下到松手仍属于名册，阻止点击穿透到海图。
+            CloseActions();
+            _press = new Press(null, screenPoint, 0);
+            return;
+        }
         if (Input.GetMouseButtonDown(0) && inside)
         {
             if (_typeMenu && !_typesBounds.Contains(pointer) && hit?.Key != "types")
@@ -274,16 +286,21 @@ internal sealed partial class ConstructionPanel
         }
         float wheel = Input.mouseScrollDelta.y;
         if (_press?.Hit?.Scroll is { } scroll)
-            SetOffset(scroll.Offset(pointer, _press.Grab), _press.Hit.TypeScroll);
+            _press.Hit.ScrollTo!.Invoke(scroll.Offset(pointer, _press.Grab));
         else
         {
             // 超过阈值后撤销按钮命中，仍接管鼠标直至松手。拖出再回到确认键也不会提交。
             if (_press is { Hit: not null } captured && FleetPanelInput.PastDragThreshold(captured.ScreenPoint, screenPoint))
                 _press = captured with { Hit = null };
-            if (wheel != 0 && _open && _panel.Contains(pointer))
+            if (wheel != 0 && _open && _menu == null && _panel.Contains(pointer))
             {
-                bool types = _typeMenu && _typesBounds.Contains(pointer);
-                SetOffset((types ? _typeOffset : _offset) + (wheel > 0 ? -1 : 1), types);
+                int step = wheel > 0 ? -1 : 1;
+                if (_scrap != null) SetScrapOffset(_scrapOffset + step);
+                else if (!EditingAction)
+                {
+                    bool types = _typeMenu && _typesBounds.Contains(pointer);
+                    SetOffset((types ? _typeOffset : _offset) + step, types);
+                }
             }
         }
         if (_press == null || Input.GetMouseButton(0)) return;
@@ -297,6 +314,29 @@ internal sealed partial class ConstructionPanel
             hit?.Click?.Invoke();
             _dirty = true;
         }
+    }
+
+    private bool HandleRightPointer(Vector2 pointer, Vector2 screenPoint, Hit? hit, bool inside)
+    {
+        if (Input.GetMouseButtonDown(1) && (inside || _menu != null) && _press == null)
+        {
+            _rightCaptured = true;
+            _rightPress = !HasOrder && !EditingAction && hit?.VesselId != null ? new Press(hit, screenPoint, 0) : null;
+            if (_menu != null) CloseActions();
+        }
+        if (!_rightCaptured) return false;
+        if (_rightPress is { } captured && FleetPanelInput.PastDragThreshold(captured.ScreenPoint, screenPoint))
+            _rightPress = null;
+        if (!Input.GetMouseButton(1))
+        {
+            if (Input.GetMouseButtonUp(1) && _rightPress?.Hit is { VesselId: { } id } original
+                && hit?.VesselId == id && hit.Bounds == original.Bounds)
+                OpenVesselMenu(id, pointer);
+            _rightCaptured = false;
+            _rightPress = null;
+            _releaseFrame = Time.frameCount;
+        }
+        return true;
     }
 
     private void SetOffset(int value, bool typeScroll)
