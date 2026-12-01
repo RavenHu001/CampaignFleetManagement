@@ -183,13 +183,15 @@ internal sealed partial class FleetPanel
         var ui = _surface!;
         if (_marker is { } marker)
             ui.Draw(new Rect(marker.x - 11, marker.y - 11, 22, 22), Active, "+", 19, true, raycast: false);
-        ui.Draw(CommandStrip, Panel);
+        ui.Frame(CommandStrip);
         Control(new Rect(CommandStrip.x + 5, CommandStrip.y + 3, 105, 31), "取消", EndMovement);
         if (_preview?.Count > 0)
             Control(new Rect(CommandStrip.x + 115, CommandStrip.y + 3, 155, 31), "确认移动", ConfirmMovement, active: true);
-        ui.Draw(InfoStrip, Panel, $"  {CurrentFleet?.Name ?? "未编组"} · {(_moveWhole ? "整队" : "所选")} {_moveIds!.Length} 艘　{_moveTip}", 17);
+        ui.Frame(InfoStrip);
+        ui.Draw(Inset(InfoStrip, 3), Panel, $"  {CurrentFleet?.Name ?? "未编组"} · {(_moveWhole ? "整队" : "所选")} {_moveIds!.Length} 艘　{_moveTip}", 16);
+        if (PreviewRows != 0) ui.Frame(PreviewBounds);
         for (int i = 0; i < PreviewRows; i++)
-            ui.Draw(new Rect(PreviewBounds.x, PreviewBounds.y + i * 25, PreviewBounds.width, 25), Cell,
+            ui.Draw(new Rect(PreviewBounds.x + 2, PreviewBounds.y + i * 25 + 1, PreviewBounds.width - 4, 24), Cell,
                 "  " + _preview!.Lines[i + _previewOffset], 15);
     }
 }

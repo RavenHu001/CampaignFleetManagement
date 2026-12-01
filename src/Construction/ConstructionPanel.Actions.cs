@@ -10,11 +10,10 @@ namespace CampaignFleetManagement;
 
 internal sealed partial class ConstructionPanel
 {
-    private sealed record VesselMenu(string Id, string[] Selected, Rect Bounds);
-    private sealed record ScrapRequest(string[] Ids, string[] Names);
+    private sealed record VesselMenu(string Id, string[] Selected, Rect Bounds, bool MultipleSelected);
 
     private VesselMenu? _menu;
-    private ScrapRequest? _scrap;
+    private CampaignVessels.ScrapReview? _scrap;
     private string? _renameId;
     private TMP_InputField? _renameInput;
     private bool _focusRename;
@@ -23,6 +22,7 @@ internal sealed partial class ConstructionPanel
 
     private bool EditingAction => _renameId != null || _scrap != null;
     private bool HasAction => _menu != null || EditingAction;
+    private Rect RenameBounds => new(_panel.x + 10, _panel.y + 108, _panel.width - 20, 120);
 
     private void OpenVesselMenu(string id, Vector2 at)
     {
@@ -32,13 +32,15 @@ internal sealed partial class ConstructionPanel
         if (!_selected.Contains(id)) SelectRow(id, false, false);
         var selected = _filtered.Where(row => _selected.Contains(row.Id) && row.Submarine == clicked.Submarine)
             .Select(row => row.Id).ToArray();
-        const float width = 252, height = 170;
+        bool multipleSelected = _selected.Count > 1;
+        const float width = 252;
+        float height = 37 + (multipleSelected ? 2 : 3) * 33;
         var bounds = new Rect(Math.Clamp(at.x, _panel.x + 6, _panel.xMax - width - 6),
             Math.Clamp(at.y, _panel.y + 106, _panel.yMax - height - 6), width, height);
         _surface!.Search.DeactivateInputField();
         _typeMenu = false;
         _status = "";
-        _menu = new VesselMenu(id, selected, bounds);
+        _menu = new VesselMenu(id, selected, bounds, multipleSelected);
         _dirty = true;
     }
 
@@ -46,24 +48,27 @@ internal sealed partial class ConstructionPanel
     {
         if (_menu is not { } menu || _filtered.FirstOrDefault(row => row.Id == menu.Id) is not { } clicked) return;
         var selected = _filtered.Where(row => menu.Selected.Contains(row.Id)).ToArray();
-        // 原版潜艇暂停只处理一艘。水面舰可多选，菜单给暂停与恢复各自明确的目标集合。
+        // 右键舰艇的状态决定菜单动作。混合状态的水面舰选区只处理需要切换的舰艇。
         var pauseScope = clicked.Submarine ? new[] { clicked } : selected;
-        var pause = pauseScope.Where(row => !row.Paused).Select(row => row.Id).ToArray();
-        var resume = pauseScope.Where(row => row.Paused).Select(row => row.Id).ToArray();
+        bool pause = !clicked.Paused;
+        var pauseTargets = pauseScope.Where(row => row.Paused != pause).Select(row => row.Id).ToArray();
         var scrap = selected.Where(row => row.CanScrap).Select(row => row.Id).ToArray();
         var bounds = menu.Bounds;
-        _surface!.Draw(bounds, Line);
-        _surface.Draw(Inset(bounds, 1), Panel);
+        _surface!.Frame(bounds);
         _surface.Draw(new Rect(bounds.x + 7, bounds.y + 3, bounds.width - 14, 29), Panel,
             clicked.Name, 16, bold: true);
         _hits.Add(new Hit("vessel-menu", bounds, null));
         Rect Item(int index) => new(bounds.x + 7, bounds.y + 34 + index * 33, bounds.width - 14, 29);
-        Button("rename-vessel", Item(0), Text("重命名此舰艇", "Rename this vessel"), () => BeginRename(clicked.Id));
-        Button("pause-vessels", Item(1), Text($"暂停建造 ({pause.Length})", $"Pause construction ({pause.Length})"),
-            () => SetPaused(pause, true), enabled: pause.Length > 0);
-        Button("resume-vessels", Item(2), Text($"恢复建造 ({resume.Length})", $"Resume construction ({resume.Length})"),
-            () => SetPaused(resume, false), enabled: resume.Length > 0);
-        Button("scrap-vessels", Item(3), Text($"报废在建舰 ({scrap.Length})", $"Scrap construction ({scrap.Length})"),
+        int item = 0;
+        if (!menu.MultipleSelected)
+            Button("rename-vessel", Item(item++), Text("重命名舰船…", "Rename vessel…"), () => BeginRename(clicked.Id));
+        var label = pause ? Text($"暂停建造 ({pauseTargets.Length})", $"Pause construction ({pauseTargets.Length})")
+            : Text($"继续建造 ({pauseTargets.Length})", $"Resume construction ({pauseTargets.Length})");
+        Button(pause ? "pause-vessels" : "resume-vessels", Item(item++), label,
+            () => SetPaused(pauseTargets, pause));
+        var scrapLabel = menu.MultipleSelected ? Text($"报废舰艇 ({scrap.Length})", $"Scrap vessels ({scrap.Length})")
+            : Text("报废舰艇", "Scrap vessel");
+        Button("scrap-vessels", Item(item), scrapLabel,
             () => BeginScrap(scrap), enabled: scrap.Length > 0, danger: true);
     }
 
@@ -121,7 +126,7 @@ internal sealed partial class ConstructionPanel
 
     private void BeginRename(string id)
     {
-        if (!ResolveTargets(new[] { id }, out _, out _, out var vessels)) return;
+        if (_selected.Count != 1 || _selected[0] != id || !ResolveTargets(new[] { id }, out _, out _, out var vessels)) return;
         CloseActions();
         _renameId = id;
         if (!_renameInput) _renameInput = _surface!.MakeInput("ConstructionName", Text("输入舰名", "Enter vessel name"));
@@ -159,7 +164,7 @@ internal sealed partial class ConstructionPanel
             _status = Text("可报废的舰艇已变化，请重新选择。", "Scrap eligibility changed. Select vessels again.");
             return;
         }
-        _scrap = new ScrapRequest(ids, vessels.Select(ScrapName).ToArray());
+        _scrap = new CampaignVessels.ScrapReview(ids, vessels.Select(vessel => vessel.vesselName ?? "—").ToArray());
         _scrapOffset = 0;
         _status = "";
         _dirty = true;
@@ -170,39 +175,18 @@ internal sealed partial class ConstructionPanel
         if (_scrap is not { } request || !ResolveTargets(request.Ids, out var campaign, out var player, out var vessels))
             return;
         CloseActions();
-        if (vessels.Any(vessel => !ConstructionVessels.CanScrap(vessel))
-            || !request.Names.SequenceEqual(vessels.Select(ScrapName)))
+        if (vessels.Any(vessel => !ConstructionVessels.CanScrap(vessel)) || !request.Matches(vessels))
         {
             _status = Text("待报废的舰艇已变化，请重新确认。", "The vessels to scrap changed. Review the selection again.");
             RefreshAfterAction(player);
             return;
         }
 
-        // 在整批复核后调用原版拆解方法，保留原版对资金、船员、战报和存档对象的处理。
-        try
-        {
-            foreach (var vessel in vessels)
-            {
-                if (vessel.TryCast<Ship>() is { } ship) campaign.ScrapShip(ship);
-                else campaign.ScrapSubmarine(vessel.Cast<Submarine>());
-            }
-        }
-        catch (Exception error) { _mod.LoggerInstance.Warning($"Construction scrap: {error}"); }
-
-        // 原版可能在批次中途抛错。实际完成的舰艇仍应从两个名册移除，并计入结果。
-        int scrapped = 0;
-        foreach (var vessel in vessels)
-        {
-            if (vessel && !vessel.isScrapped) continue;
-            scrapped++;
-            try { FleetList.ForgetScrappedRow(vessel); }
-            catch (Exception error) { _mod.LoggerInstance.Warning($"Construction native row cleanup: {error}"); }
-        }
+        int scrapped = CampaignVessels.Scrap(campaign, vessels,
+            error => _mod.LoggerInstance.Warning($"Construction scrap: {error}"));
         _status = Text($"已报废 {scrapped}/{vessels.Length} 艘。", $"Scrapped {scrapped}/{vessels.Length} vessels.");
         RefreshAfterAction(player);
     }
-
-    private static string ScrapName(VesselEntity vessel) => vessel.vesselName ?? "—";
 
     private void RefreshAfterAction(Player player)
     {
@@ -211,36 +195,37 @@ internal sealed partial class ConstructionPanel
         _dirty = true;
     }
 
-    private void DrawActionEditor(float x, float y, float width)
+    private void DrawRenameOverlay()
+    {
+        if (_renameId is not { } id || _rows.FirstOrDefault(row => row.Id == id) is not { } row) return;
+        var ui = _surface!;
+        var bounds = RenameBounds;
+        var layout = ui.RenameDialog(bounds, Text($"更改舰名 · {row.Name}", $"Rename vessel · {row.Name}"));
+        _hits.Add(new Hit("rename-overlay", bounds, null));
+        Button("confirm-action", layout.Save, Text("保存舰名", "Save name"), ConfirmRename);
+        Button("cancel-action", layout.Cancel, Text("取消", "Cancel"), CloseActions);
+        ui.Input(_renameInput!, layout.Field);
+        if (_focusRename)
+        {
+            _focusRename = false;
+            _renameInput!.ActivateInputField();
+        }
+    }
+
+    private void DrawScrapReview(float x, float y, float width)
     {
         var ui = _surface!;
-        if (_renameId != null)
-        {
-            ui.Draw(new Rect(x, y, width, 35), Panel, Text("重命名舰艇", "Rename vessel"), 17, bold: true);
-            ui.Input(_renameInput!, new Rect(x, y + 42, width, 34));
-            if (_focusRename)
-            {
-                _focusRename = false;
-                _renameInput!.ActivateInputField();
-            }
-        }
-        else if (_scrap is { } scrap)
-        {
-            ui.Draw(new Rect(x, y, width, 35), Panel,
-                Text($"确认报废 {scrap.Ids.Length} 艘在建舰艇？", $"Scrap {scrap.Ids.Length} vessels under construction?"), 17, bold: true);
-            var track = new Rect(x + width - 12, y + 42, 12, ScrapVisibleRows * 32);
-            var scroll = PanelScroll.Create(track, scrap.Names.Length, ScrapVisibleRows, _scrapOffset);
-            for (int index = 0; index < ScrapVisibleRows && _scrapOffset + index < scrap.Names.Length; index++)
-                ui.Draw(new Rect(x, track.y + index * 32, width - (scroll == null ? 0 : 17), 28),
-                    Cell, scrap.Names[_scrapOffset + index], 15);
-            if (scroll != null) DrawScroll(scroll, SetScrapOffset);
-        }
+        var scrap = _scrap!;
+        ui.Draw(new Rect(x, y, width, 35), Panel,
+            Text($"确认报废 {scrap.Ids.Length} 艘在建舰艇？", $"Scrap {scrap.Ids.Length} vessels under construction?"), 17, bold: true);
+        var names = new Rect(x, y + 42, width, ScrapVisibleRows * 32);
+        var scroll = ui.DrawVesselNames(names, scrap.Names, ScrapVisibleRows, _scrapOffset);
+        if (scroll != null) DrawScroll(scroll, SetScrapOffset);
         float footer = _panel.yMax - 61;
         ui.Draw(new Rect(x, footer, width, 22), Panel, _status, 14, ink: Muted);
         Button("cancel-action", new Rect(x + width - 184, footer + 25, 69, 29), Text("取消", "Cancel"), CloseActions);
         Button("confirm-action", new Rect(x + width - 108, footer + 25, 108, 29),
-            _scrap == null ? Text("保存舰名", "Save name") : Text("确认报废", "Scrap vessels"),
-            _scrap == null ? ConfirmRename : ConfirmScrap, danger: _scrap != null);
+            Text("确认报废", "Scrap vessels"), ConfirmScrap, danger: true);
     }
 
     private void SetScrapOffset(int value)

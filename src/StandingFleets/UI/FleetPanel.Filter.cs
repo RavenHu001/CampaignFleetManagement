@@ -16,6 +16,9 @@ internal sealed partial class FleetPanel
     private Rect _typeButton, _typeMenu;
     private const int VisibleTypeRows = 4;
 
+    private enum PortFilter { All, InPort, OutsidePort }
+    private PortFilter _portFilter;
+
     private bool TypeMenuOpen => _typeMenuOpen;
     private bool TypeMenuContains(Vector2 p) => _typeMenuOpen && (_typeButton.Contains(p) || _typeMenu.Contains(p));
 
@@ -26,16 +29,19 @@ internal sealed partial class FleetPanel
         _dirty = true;
     }
 
-    private void ResetTypeFilter()
+    private void ResetVesselFilters()
     {
         CloseTypeMenu();
         _selectedType = "";
         _surfaceOnly = false;
         _typeOffset = 0;
+        _portFilter = PortFilter.All;
     }
 
     private bool MatchesVessel(FleetVessel vessel)
     {
+        if ((_portFilter == PortFilter.InPort && !vessel.InPort)
+            || (_portFilter == PortFilter.OutsidePort && vessel.InPort)) return false;
         if ((_surfaceOnly && vessel.IsSubmarine) || (_selectedType.Length > 0
             && !vessel.Type.Equals(_selectedType, StringComparison.OrdinalIgnoreCase))) return false;
         var query = _search.Trim();
@@ -43,6 +49,26 @@ internal sealed partial class FleetPanel
             || vessel.Design.Contains(query, StringComparison.OrdinalIgnoreCase)
             || vessel.Type.Equals(query, StringComparison.OrdinalIgnoreCase)
             || CampaignVessels.TypeName(vessel.Type).Contains(query, StringComparison.Ordinal);
+    }
+
+    private void DrawPortFilter(Rect button)
+    {
+        string label = _portFilter switch
+        {
+            PortFilter.InPort => "在港",
+            PortFilter.OutsidePort => "不在港",
+            _ => "港口状态"
+        };
+        Control(button, label, () =>
+        {
+            _portFilter = _portFilter switch
+            {
+                PortFilter.All => PortFilter.InPort,
+                PortFilter.InPort => PortFilter.OutsidePort,
+                _ => PortFilter.All
+            };
+            _rowOffset = 0;
+        }, active: _portFilter != PortFilter.All);
     }
 
     private void DrawVesselTypeFilter(Rect button, IEnumerable<FleetVessel> source)
@@ -86,7 +112,7 @@ internal sealed partial class FleetPanel
         // 游戏的 EventSystem 还会单独派发给 TMP 输入框或地图按钮。透明背景仅在选项
         // 打开期间拦截这次关闭菜单的点击，不能让下面的输入框同时取得焦点。
         _surface!.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        _surface.Draw(_typeMenu, Panel);
+        _surface.Frame(_typeMenu);
         // 弹层覆盖的行不能再接受点击。把背景登记在名册行之后、选项按钮之前。
         _hits.Add(new Hit(_typeMenu, Area.Control, null, null));
         Control(new Rect(x + 6, y + 5, cell, 30), "全部舰种", () => ApplyTypeFilter(""), !_surfaceOnly && _selectedType == "");

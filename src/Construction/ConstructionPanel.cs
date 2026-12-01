@@ -39,7 +39,7 @@ internal sealed partial class ConstructionPanel
     internal bool HasEscapeInteraction => _visible && _open
         && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _press != null || _rightCaptured);
     internal bool OwnsPointer => _visible && CanUseMap() && (_press != null || _rightCaptured
-        || _menu != null || _releaseFrame == Time.frameCount || Inside(Pointer()));
+        || _menu != null || _renameId != null || _releaseFrame == Time.frameCount || Inside(Pointer()));
 
     private bool CanUseMap()
     {
@@ -118,6 +118,11 @@ internal sealed partial class ConstructionPanel
         if (_rows.SequenceEqual(rows)) return;
         _rows = rows;
         ApplyFilters(resetScroll: false);
+        if (_renameId != null && !_rows.Any(row => row.Id == _renameId))
+        {
+            CloseActions();
+            _status = Text("舰艇已离开在建名册。", "The vessel left the construction roster.");
+        }
         if (HasOrder && !_order!.Selected.All(_selected.Contains))
         {
             CancelPicking();

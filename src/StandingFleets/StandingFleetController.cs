@@ -254,43 +254,93 @@ internal sealed partial class StandingFleetController
         return $"已更名为「{name}」。";
     });
 
-    internal bool ScrapVessel(string id) => Change(() =>
+    private VesselEntity[] RequirePortBatch(IReadOnlyList<string> ids, string? fleetId)
     {
-        // 右击到确认之间，舰艇可能出海或离开名册。按 GUID 重取原生对象，并复核当前港口。
-        var vessel = RequireVessel(id);
-        if (!VesselCatalog.IsInPort(vessel))
-            throw new InvalidOperationException("只有在港舰艇可以拆解。");
-        var player = vessel.player;
-        var name = vessel.vesselName;
-        if (vessel.TryCast<Ship>() is { } ship) CampaignController.Instance.ScrapShip(ship);
-        else CampaignController.Instance.ScrapSubmarine(vessel.Cast<Submarine>());
-        Refresh(player);
-        return $"已拆解「{name}」。";
+        // 批量操作先按 GUID 核对全部调度对象与归属，避免旧选区部分写入。
+        var vessels = ids.Select(RequireVessel).ToArray();
+        if (vessels.Length == 0 || ids.Any(id => _roster.OwnerOf(id) != fleetId)
+            || vessels.Any(vessel => !VesselCatalog.IsInPort(vessel)))
+            throw new InvalidOperationException("选中的舰艇已出港或归属已变化，请重新选择。");
+        return vessels;
+    }
+
+    internal bool ScrapVessels(CampaignVessels.ScrapReview review, string? fleetId) => Change(() =>
+    {
+        var vessels = RequirePortBatch(review.Ids, fleetId);
+        if (!review.Matches(vessels))
+            throw new InvalidOperationException("待报废名单已变化，请重新确认。");
+        int count = CampaignVessels.Scrap(CampaignController.Instance, vessels,
+            error => _mod.LoggerInstance.Warning($"Fleet scrap: {error}"));
+        Refresh(G.ui.GetPlayer());
+        G.ui.CountryInfo?.Refresh();
+        return $"已报废 {count}/{vessels.Length} 艘。";
     });
 
-    internal bool SetVesselCrew(string id, bool activate) => Change(() =>
+    internal bool MothballVessels(string[] ids, string? fleetId) => Change(() =>
     {
-        var vessel = RequireVessel(id);
-        if (!VesselCatalog.IsInPort(vessel))
-            throw new InvalidOperationException("只有在港舰艇可以封存或启用。");
-        var ship = vessel.TryCast<Ship>();
-        var sub = ship == null ? vessel.Cast<Submarine>() : null;
-        if (activate)
+        var vessels = RequirePortBatch(ids, fleetId);
+        var player = vessels[0].player;
+        var eligible = ids.Select((id, index) => (Id: id, Vessel: vessels[index]))
+            .Where(target => Catalog.Vessels[target.Id].CanMothball).ToArray();
+        try
         {
-            // 原版人员窗口先从预备船员池领取差额，成功后才补员并复核低员状态。
-            int current = Mathf.RoundToInt(ship != null ? ship.GetShipCrew() : sub!.GetCurrentCrew());
-            int needed = Mathf.RoundToInt(vessel.GetTotalCrew()) - current;
-            if (needed <= 0) throw new InvalidOperationException("该舰已满员。");
-            if (!vessel.player.TakeCrewFromPool(needed))
-                throw new InvalidOperationException($"预备船员不足，启用需要补充 {needed} 人。");
-            if (ship != null) ship.AddCrew(needed);
-            else sub!.AddCrew(needed);
-            vessel.CheckLowCrew(true);
+            foreach (var target in eligible)
+            {
+                if (target.Vessel.TryCast<Ship>() is { } ship) ship.Mothball();
+                else target.Vessel.Cast<Submarine>().Mothball();
+            }
         }
-        else if (ship != null) ship.Mothball();
-        else sub!.Mothball();
-        Refresh(vessel.player);
-        return activate ? $"「{vessel.vesselName}」已补满船员。" : $"「{vessel.vesselName}」已封存。";
+        catch (Exception error) { _mod.LoggerInstance.Warning($"Fleet mothball: {error}"); }
+        Refresh(player);
+        int count = eligible.Count(target => Catalog.Vessels.TryGetValue(target.Id, out var row) && !row.CanMothball);
+        return $"已封存 {count}/{vessels.Length} 艘。";
+    });
+
+    internal bool ActivateVessels(string[] ids, string? fleetId) => Change(() =>
+    {
+        var vessels = RequirePortBatch(ids, fleetId);
+        var player = vessels[0].player;
+        static int CrewOnBoard(Ship? ship, Submarine? sub) =>
+            Mathf.RoundToInt(ship != null ? ship.GetShipCrew() : sub!.GetCurrentCrew());
+
+        var targets = vessels.Select(vessel =>
+        {
+            var ship = vessel.TryCast<Ship>();
+            var sub = ship == null ? vessel.Cast<Submarine>() : null;
+            int current = CrewOnBoard(ship, sub);
+            return (Vessel: vessel, Ship: ship, Sub: sub, Current: current,
+                Needed: Mathf.RoundToInt(vessel.GetTotalCrew()) - current);
+        }).Where(target => target.Needed > 0).ToArray();
+        int needed = targets.Sum(target => target.Needed);
+        if (needed == 0) throw new InvalidOperationException("所选舰艇已满员。");
+
+        // 先从原版预备池领取整批差额，余额不足时任何一艘都不会补员。
+        float poolTraining = player.AverageCrewPoolTraining;
+        if (player.crewPool < needed || !player.TakeCrewFromPool(needed))
+            throw new InvalidOperationException($"预备船员不足，启用 {targets.Length} 艘需要补充 {needed} 人。");
+        try
+        {
+            foreach (var target in targets)
+            {
+                if (target.Ship != null) target.Ship.AddCrew(target.Needed);
+                else target.Sub!.AddCrew(target.Needed);
+                target.Vessel.CheckLowCrew(true);
+            }
+        }
+        catch (Exception error) { _mod.LoggerInstance.Warning($"Fleet activation: {error}"); }
+
+        // 原版调用可能在写入后抛错。用实际补员量结算，并按原训练水平退回未分配的船员。
+        int unused = needed, activated = 0;
+        foreach (var target in targets)
+        {
+            int added = Math.Clamp(CrewOnBoard(target.Ship, target.Sub) - target.Current, 0, target.Needed);
+            unused -= added;
+            if (added == target.Needed) activated++;
+        }
+        if (unused > 0) player.AddCrewToPool(unused, poolTraining);
+        Refresh(player);
+        return ids.Length == 1 && activated == 1 ? $"「{vessels[0].vesselName}」已补满船员。"
+            : $"已启用 {activated}/{targets.Length} 艘。";
     });
 
     internal bool Locate(string vesselId)

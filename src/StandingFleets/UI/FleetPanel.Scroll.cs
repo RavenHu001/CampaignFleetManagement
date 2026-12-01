@@ -14,9 +14,14 @@ internal sealed partial class FleetPanel
     private void DrawScrollbar(Rect bounds, int count, int visible, int offset, Action<int> set)
     {
         if (PanelScroll.Create(bounds, count, visible, offset) is not { } scroll) return;
-        _surface!.Draw(bounds, Cell);
+        DrawScrollbar(scroll, set);
+    }
+
+    private void DrawScrollbar(PanelScroll scroll, Action<int> set)
+    {
+        _surface!.Draw(scroll.Bounds, Cell);
         _surface.Draw(Inset(scroll.Thumb, 2), Muted, raycast: false);
-        _hits.Add(new Hit(bounds, Area.Scroll, null, null, new ScrollTrack(scroll, set)));
+        _hits.Add(new Hit(scroll.Bounds, Area.Scroll, null, null, new ScrollTrack(scroll, set)));
     }
 
     private void ScrollTo(ScrollTrack track, Vector2 p, bool begin)

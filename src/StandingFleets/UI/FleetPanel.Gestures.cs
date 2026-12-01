@@ -64,6 +64,7 @@ internal sealed partial class FleetPanel
             if (_captured || _rightCaptured) CancelIntention();
             else if (_context != null) CloseContext();
             else if (TypeMenuOpen) CloseTypeMenu();
+            else if (EditingVessel) CloseVesselEditor();
             else if (EditingText || _textWasFocused) EndTextInput();
             else _editor = Editor.None;
             _dirty = true;
@@ -100,7 +101,8 @@ internal sealed partial class FleetPanel
             if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
             else if (!TypeMenuOpen)
             {
-                if (_expanded && Roster.Contains(p)) { _rowOffset += step; _dirty = true; }
+                if (_editor == Editor.ScrapShip && ManagementBounds.Contains(p)) SetScrapOffset(_scrapOffset + step);
+                else if (_expanded && Roster.Contains(p)) { _rowOffset += step; _dirty = true; }
                 else if (_expanded && _editor == Editor.Create && Creation.Contains(p)) { _chosenOffset += step; _dirty = true; }
                 else if (Dock.Contains(p)) { ScrollCards(step); _dirty = true; }
             }
@@ -193,16 +195,15 @@ internal sealed partial class FleetPanel
             CloseTypeMenu();
             popupDismissed = true;
         }
-        if (HasManagementMenu && !ManagementBounds.Contains(p) && !(CurrentFleet != null && ManageButton.Contains(p)))
+        if (HasManagementMenu && !ManagementBounds.Contains(p)
+            && (EditingVessel || CurrentFleet == null || !ManageButton.Contains(p)))
         {
-            EndTextInput();
-            _editor = Editor.None;
-            _editedShip = null;
-            _dirty = true;
+            popupDismissed |= EditingVessel;
+            CloseVesselEditor();
         }
         if (outside)
         {
-            if (_expanded) _outsidePress = p;
+            if (_expanded && !popupDismissed) _outsidePress = p;
             // 普通地图点击继续交给原版。带全屏射线遮罩的弹层则消费本次关闭点击。
             if (!popupDismissed) return;
         }
@@ -306,12 +307,14 @@ internal sealed partial class FleetPanel
     {
         var items = new List<ContextItem>();
         if (hit.Id == null || !_controller.Catalog.Vessels.TryGetValue(hit.Id, out var ship)) return;
+        if (!_checked.Contains(ship.Id)) SelectRow(ship.Id, false, false);
         _focus = ship.Id;
-        items.Add(new ContextItem("重命名舰船…", () => BeginShipRename(ship)));
+        if (_checked.Count == 1)
+            items.Add(new ContextItem("重命名舰船…", () => BeginShipRename(ship)));
         if (_controller.OrderFor(ship.Id) != null)
             items.Add(new ContextItem("撤销该舰待令", () => _controller.CancelOrder(ship.Id)));
         // 单舰命令绑定右击的舰；批量命令只在右击已勾选成员时沿用这次勾选。
-        var targets = _checked.Contains(ship.Id) ? _checked.ToArray() : new[] { ship.Id };
+        var targets = _checked.ToArray();
         var fleet = CurrentFleet;
         if (fleet != null)
         {
@@ -331,14 +334,27 @@ internal sealed partial class FleetPanel
         }
         if (ship.InPort)
         {
-            // 人员操作始终占拆解上方的一行；部分配员时并排提供清空和补满。
-            var activate = ship.CanActivate ? new ContextItem("启用（补满船员）", () => _controller.SetVesselCrew(ship.Id, true)) : null;
-            if (ship.CanMothball)
-                items.Add(new ContextItem("封存（船员归零）", () => _controller.SetVesselCrew(ship.Id, false), Alongside: activate));
-            else if (activate != null) items.Add(activate);
-            items.Add(new ContextItem("拆解此舰…", () =>
+            // 港内批量操作采用当前筛选结果和右键所在舰种，调编仍可沿用跨筛选选区。
+            var portTargets = _filteredRows.Where(row => targets.Contains(row.Id) && row.InPort
+                && row.IsSubmarine == ship.IsSubmarine).ToArray();
+            var mothball = portTargets.Where(row => row.CanMothball).Select(row => row.Id).ToArray();
+            var activate = portTargets.Where(row => row.CanActivate).Select(row => row.Id).ToArray();
+            var scope = _fleet;
+            bool multiple = targets.Length > 1;
+            // 混合选区可同时封存有船员的舰和启用缺员舰；每个按钮给出各自的目标数。
+            var enableItem = activate.Length == 0 ? null
+                : new ContextItem(multiple ? $"启用（{activate.Length} 艘）" : "启用（补满船员）",
+                    () => _controller.ActivateVessels(activate, scope));
+            if (mothball.Length != 0)
+                items.Add(new ContextItem(multiple ? $"封存（{mothball.Length} 艘）" : "封存（船员归零）",
+                    () => _controller.MothballVessels(mothball, scope), Alongside: enableItem));
+            else if (enableItem != null) items.Add(enableItem);
+            var scrapLabel = multiple ? $"报废舰艇（{portTargets.Length} 艘）" : "报废舰艇";
+            if (portTargets.Length != 0) items.Add(new ContextItem(scrapLabel, () =>
             {
-                _editedShip = ship.Id;
+                _scrapReview = new CampaignVessels.ScrapReview(portTargets.Select(row => row.Id).ToArray(),
+                    portTargets.Select(row => row.Name).ToArray());
+                _scrapOffset = 0;
                 _editor = Editor.ScrapShip;
             }, true));
         }
@@ -354,6 +370,7 @@ internal sealed partial class FleetPanel
 
     private void BeginShipRename(FleetVessel ship)
     {
+        if (_checked.Count != 1 || _checked[0] != ship.Id) return;
         _editedShip = ship.Id;
         _editor = Editor.RenameShip;
         _surface!.Name.text = ship.Name;
@@ -374,7 +391,7 @@ internal sealed partial class FleetPanel
         // 透明射线层阻止菜单外第一次点击激活下层的 TMP 输入框。手势层同样消费这一按键。
         var ui = _surface!;
         ui.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        ui.Draw(box, Panel);
+        ui.Frame(box);
         _hits.Add(new Hit(box, Area.Control, null, null));
         ui.Draw(new Rect(box.x+4, box.y+2, box.width-8, 32), Panel, menu.Title, 17);
         for (int i = 0; i < menu.Items.Count; i++)

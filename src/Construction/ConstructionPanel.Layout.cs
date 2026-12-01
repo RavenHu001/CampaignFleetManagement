@@ -12,7 +12,6 @@ namespace CampaignFleetManagement;
 internal sealed partial class ConstructionPanel
 {
     private const float RowHeight = 65;
-    private static readonly Color ControlFill = new(.175f, .247f, .276f);
     private readonly List<Hit> _hits = new();
     private Rect _entry, _panel, _typesBounds;
     private Press? _press, _rightPress;
@@ -84,15 +83,14 @@ internal sealed partial class ConstructionPanel
             return;
         }
 
-        ui.Draw(_panel, Line);
-        ui.Draw(Inset(_panel, 1), Panel);
+        ui.Frame(_panel);
         float x = _panel.x + 10, y = _panel.y, w = _panel.width - 20;
         ui.Draw(new Rect(x, y + 5, w - 44, 32), Panel, Text("在建舰", "Ships under construction"), 19, bold: true);
         Button("close", new Rect(x + w - 35, y + 6, 35, 29), "×", Toggle);
-        if (EditingAction)
+        if (_scrap != null)
         {
             ui.Search.gameObject.SetActive(false);
-            DrawActionEditor(x, y + 42, w);
+            DrawScrapReview(x, y + 42, w);
             ui.End();
             return;
         }
@@ -115,8 +113,9 @@ internal sealed partial class ConstructionPanel
         DrawFooter(x, _panel.yMax - 62, w);
         if (_typeMenu) DrawTypes(typeBounds);
         DrawVesselMenu();
-        ui.Search.interactable = !HasOrder && _menu == null;
+        ui.Search.interactable = !HasOrder && !HasAction;
         ui.Input(ui.Search, new Rect(x, y + 39, w, 29));
+        DrawRenameOverlay();
         ui.End();
     }
 
@@ -243,14 +242,9 @@ internal sealed partial class ConstructionPanel
     private void Button(string id, Rect bounds, string label, Action click, bool active = false,
         bool enabled = true, bool danger = false)
     {
-        _surface!.Draw(bounds, active ? Accent : Line);
-        _surface.Draw(Inset(bounds, 1), active ? Active : enabled ? danger ? Warning : ControlFill : Cell,
-            label, 15, true, ink: enabled ? Ink : Muted, bold: active);
+        _surface!.ButtonFace(bounds, label, active, enabled, danger);
         _hits.Add(new Hit(id, bounds, enabled ? click : null));
     }
-
-    private static Rect Inset(Rect rect, float amount) =>
-        new(rect.x + amount, rect.y + amount, rect.width - 2 * amount, rect.height - 2 * amount);
 
     private Hit? HitAt(Vector2 pointer)
     {
@@ -268,7 +262,8 @@ internal sealed partial class ConstructionPanel
         var inside = Inside(pointer);
         var hit = HitAt(pointer);
         if (HandleRightPointer(pointer, screenPoint, hit, inside)) return;
-        if (Input.GetMouseButtonDown(0) && _menu is { } menu && !menu.Bounds.Contains(pointer))
+        var dismissBounds = _menu?.Bounds ?? (_renameId != null ? RenameBounds : (Rect?)null);
+        if (Input.GetMouseButtonDown(0) && dismissBounds is { } bounds && !bounds.Contains(pointer))
         {
             // 菜单外点击只收起菜单。按下到松手仍属于名册，阻止点击穿透到海图。
             CloseActions();

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Il2Cpp;
 using NativeVessels = Il2CppSystem.Collections.Generic.List<Il2Cpp.VesselEntity>;
 
@@ -6,6 +8,37 @@ namespace CampaignFleetManagement;
 
 internal static class CampaignVessels
 {
+    internal sealed record ScrapReview(string[] Ids, string[] Names)
+    {
+        internal bool Matches(IReadOnlyList<VesselEntity> vessels) =>
+            Names.SequenceEqual(vessels.Select(vessel => vessel.vesselName ?? "—"), StringComparer.Ordinal);
+    }
+
+    internal static int Scrap(CampaignController campaign, IReadOnlyList<VesselEntity> vessels, Action<Exception> onError)
+    {
+        // 两侧名册均先做各自的整批预检。原版方法负责资金、船员和战报。
+        try
+        {
+            foreach (var vessel in vessels)
+            {
+                if (vessel.TryCast<Ship>() is { } ship) campaign.ScrapShip(ship);
+                else campaign.ScrapSubmarine(vessel.Cast<Submarine>());
+            }
+        }
+        catch (Exception error) { onError(error); }
+
+        // 互操作异常可能发生在写入之后。按实际状态清理已完成的原版缓存，并报告真实数量。
+        int scrapped = 0;
+        foreach (var vessel in vessels)
+        {
+            if (vessel && !vessel.isScrapped) continue;
+            scrapped++;
+            try { FleetList.ForgetScrappedRow(vessel); }
+            catch (Exception error) { onError(error); }
+        }
+        return scrapped;
+    }
+
     internal static IEnumerable<T> ReadNative<T>(Il2CppSystem.Collections.Generic.IEnumerable<T> source)
         where T : VesselEntity
     {

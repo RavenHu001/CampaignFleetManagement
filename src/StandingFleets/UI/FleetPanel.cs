@@ -13,6 +13,8 @@ internal sealed partial class FleetPanel
     private FleetPanelSurface? _surface;
     private string? _fleet, _focus, _lastClick, _hoverTarget;
     private string? _anchor, _editedShip;
+    private CampaignVessels.ScrapReview? _scrapReview;
+    private int _scrapOffset;
     private List<FleetVessel> _filteredRows = new();
     private readonly List<string> _checked = new();
     private List<FleetVessel> _unassigned = new();
@@ -34,7 +36,9 @@ internal sealed partial class FleetPanel
     internal bool EditingText => _visible && _surface is { Alive: true } ui && (ui.Name.isFocused || ui.Search.isFocused);
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
-    internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _context != null || TypeMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
+    internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _context != null
+        || EditingVessel || TypeMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
+    private bool EditingVessel => _editor is Editor.RenameShip or Editor.ScrapShip;
     private bool Inside(Vector2 p) => InsideLayout(p) || (_expanded && TypeMenuContains(p))
         || (_context != null && _context.Bounds.Contains(p));
 
@@ -77,12 +81,10 @@ internal sealed partial class FleetPanel
             _checked.RemoveAll(id => !_controller.Catalog.Vessels.ContainsKey(id) || _controller.OwnerOf(id) != _fleet);
             if (_focus != null && (!_controller.Catalog.Vessels.ContainsKey(_focus) || _controller.OwnerOf(_focus) != _fleet))
                 _focus = null;
-            if ((_editor is Editor.RenameShip or Editor.ScrapShip) && _editedShip != null &&
-                (_controller.OwnerOf(_editedShip) != _fleet || !_controller.Catalog.Vessels.TryGetValue(_editedShip, out var edited)
-                 || (_editor == Editor.ScrapShip && !edited.InPort)))
+            if (_editor == Editor.RenameShip && (_editedShip == null || _checked.Count != 1
+                || _checked[0] != _editedShip || !_controller.Catalog.Vessels.ContainsKey(_editedShip)))
             {
-                _editedShip = null;
-                _editor = Editor.None;
+                CloseVesselEditor();
             }
             _dirty = true;
         }
@@ -114,7 +116,8 @@ internal sealed partial class FleetPanel
         CloseContext();
         CloseTypeMenu();
         _rightCaptured = false;
-        if (EditingText) EndTextInput();
+        if (EditingVessel) CloseVesselEditor();
+        else if (EditingText) EndTextInput();
         _textWasFocused = false;
         _lastClick = null;
         _visible = false;
@@ -127,12 +130,13 @@ internal sealed partial class FleetPanel
         _surface?.Dispose();
         _surface = null;
         _fleet = _anchor = _editedShip = _focus = _lastClick = null;
+        _scrapReview = null;
         _checked.Clear();
         _unassigned.Clear();
         _expanded = false;
         _editor = Editor.None;
         _rowOffset = _cardOffset = 0;
-        ResetTypeFilter();
+        ResetVesselFilters();
         _revision = -1;
     }
 
@@ -143,10 +147,11 @@ internal sealed partial class FleetPanel
         _expanded = true;
         _fleet = id;
         _anchor = _editedShip = _focus = _lastClick = null;
+        _scrapReview = null;
         _checked.Clear();
         _rowOffset = 0;
         CloseContext();
-        ResetTypeFilter();
+        ResetVesselFilters();
         _search = "";
         if (_surface != null) _surface.Search.text = "";
         _editor = Editor.None;

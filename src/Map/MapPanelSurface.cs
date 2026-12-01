@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using Il2Cpp;
 using Il2CppTMPro;
@@ -19,6 +21,7 @@ internal class MapPanelSurface
     internal static readonly Color Muted = new(.695f, .775f, .800f);
     internal static readonly Color Accent = new(.388f, .860f, .766f);
     internal static readonly Color Line = new(.252f, .331f, .361f);
+    internal static readonly Color ControlFill = new(.175f, .247f, .276f);
     protected readonly RectTransform _root;
     private readonly TMP_FontAsset _font;
     private readonly System.Collections.Generic.List<Tile> _tiles = new();
@@ -164,6 +167,44 @@ internal class MapPanelSurface
     }
 
     internal void Begin() => _used = 0;
+
+    internal void Frame(Rect bounds)
+    {
+        Draw(bounds, Line);
+        Draw(Inset(bounds, 1), Panel);
+    }
+
+    internal void ButtonFace(Rect bounds, string text, bool active = false, bool enabled = true, bool danger = false)
+    {
+        Draw(bounds, active ? Accent : Line);
+        var fill = active ? Active : !enabled ? Cell : danger ? Warning : ControlFill;
+        Draw(Inset(bounds, 1), fill, text, 15, true, ink: enabled ? Ink : Muted, bold: active);
+    }
+
+    internal (Rect Field, Rect Save, Rect Cancel) RenameDialog(Rect bounds, string title)
+    {
+        Frame(bounds);
+        float x = bounds.x + 9, y = bounds.y, width = bounds.width - 18;
+        Draw(new Rect(x, y + 3, width, 28), Panel, title, 16, bold: true);
+        float half = (width - 6) / 2;
+        return (new Rect(x, y + 34, width, 34), new Rect(x, y + 76, half, 34),
+            new Rect(x + half + 6, y + 76, half, 34));
+    }
+
+    internal PanelScroll? DrawVesselNames(Rect bounds, IReadOnlyList<string> names, int visible, int offset)
+    {
+        var track = new Rect(bounds.xMax - 12, bounds.y, 12, bounds.height);
+        var scroll = PanelScroll.Create(track, names.Count, visible, offset);
+        float height = bounds.height / visible;
+        for (int index = 0; index < visible && offset + index < names.Count; index++)
+            Draw(new Rect(bounds.x, bounds.y + index * height, bounds.width - (scroll == null ? 0 : 17), height - 4),
+                Cell, names[offset + index], 14);
+        return scroll;
+    }
+
+    internal static Rect Inset(Rect bounds, float margin) =>
+        new(bounds.x + margin, bounds.y + margin, bounds.width - 2 * margin, bounds.height - 2 * margin);
+
     internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
         Color? ink = null, bool raycast = true, bool bold = false)
     {
