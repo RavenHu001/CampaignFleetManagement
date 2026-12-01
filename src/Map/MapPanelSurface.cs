@@ -227,7 +227,7 @@ internal class MapPanelSurface
         new(bounds.x + margin, bounds.y + margin, bounds.width - 2 * margin, bounds.height - 2 * margin);
 
     internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
-        Color? ink = null, bool raycast = true, bool bold = false)
+        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false)
     {
         if (_used == _tiles.Count)
         {
@@ -268,6 +268,7 @@ internal class MapPanelSurface
         text.enableAutoSizing = true;
         text.fontSizeMin = System.Math.Max(10, size - 3);
         text.fontSizeMax = size;
+        text.enableWordWrapping = wrap;
         text.alignment = center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
         text.text = label;
     }

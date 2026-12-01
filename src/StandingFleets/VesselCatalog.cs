@@ -54,7 +54,7 @@ internal sealed class VesselCatalog
         Vessels = vessels;
     }
 
-    private static bool IsOwnedInService(VesselEntity vessel, Player player)
+    internal static bool IsOwnedInService(VesselEntity vessel, Player player)
     {
         // fleetAll 也可能包含已除籍的船；维修、封存和改装中的现役船仍占原编制。
         // Player 是 IL2CPP 托管对象，同一个原生对象可能经不同包装返回。

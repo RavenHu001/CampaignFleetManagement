@@ -25,7 +25,7 @@ internal sealed partial class FleetPanel
 
     // UI 和原版菜单可能以不同顺序轮询同一次 Esc。处理后保留帧号，让原版不会再打开暂停菜单。
     internal bool WantsEscape => _visible && (PickingMovement || _captured || _rightCaptured || _context != null
-        || _fleetManagement != null || TypeMenuOpen
+        || _fleetManagement != null || TypeMenuOpen || RoleMenuOpen
         || _editor != Editor.None || EditingText || _textWasFocused || _escapeFrame == Time.frameCount);
 
     private void PointerInput()
@@ -33,15 +33,18 @@ internal sealed partial class FleetPanel
         var construction = Mod.Instance?.Construction;
         bool escape = Input.GetKeyDown(KeyCode.Escape) && construction?.EscapeConsumed != true;
         var pointer = Pointer();
+        bool leftDown = Input.GetMouseButtonDown(0), rightDown = Input.GetMouseButtonDown(1);
         if (!_captured && !_rightCaptured && construction != null
             && (construction.OwnsPointer || construction.EditingText || construction.EscapeConsumed))
         {
             // 鼠标停在右侧时仍可退出左侧的活动菜单。只转发已归属左侧的按键。
             if (escape && WantsEscape) FeedPointer(pointer, false, false, false, false, false, false, true, 0);
+            // 点击在建舰名册时，交由右侧处理本次手势，同时收起职责浮层。
+            if (RoleMenuOpen && (leftDown || rightDown)) CloseRoleMenu();
             return;
         }
-        FeedPointer(pointer, UnityEngine.Input.GetMouseButtonDown(0), UnityEngine.Input.GetMouseButton(0),
-            UnityEngine.Input.GetMouseButtonUp(0), UnityEngine.Input.GetMouseButtonDown(1),
+        FeedPointer(pointer, leftDown, UnityEngine.Input.GetMouseButton(0),
+            UnityEngine.Input.GetMouseButtonUp(0), rightDown,
             UnityEngine.Input.GetMouseButton(1), UnityEngine.Input.GetMouseButtonUp(1),
             escape, UnityEngine.Input.mouseScrollDelta.y);
     }
@@ -66,6 +69,7 @@ internal sealed partial class FleetPanel
         {
             _escapeFrame = Time.frameCount;
             if (_captured || _rightCaptured) CancelIntention();
+            else if (RoleMenuOpen) CloseRoleMenu();
             else if (_context != null) CloseContext();
             else if (_fleetManagement != null) CloseFleetManagement();
             else if (TypeMenuOpen) CloseTypeMenu();
@@ -103,7 +107,11 @@ internal sealed partial class FleetPanel
         if (wheel != 0 && _context == null && _fleetManagement == null && _pressed?.Track == null)
         {
             int step = wheel > 0 ? -1 : 1;
-            if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
+            if (RoleMenuOpen)
+            {
+                if (!_roleReview.HasValue && RoleBounds.Contains(p)) ScrollRoles(_roleOffset + step);
+            }
+            else if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
             else if (!TypeMenuOpen)
             {
                 if (_editor == Editor.ScrapShip && ManagementBounds.Contains(p)) SetScrapOffset(_scrapOffset + step);
@@ -201,6 +209,11 @@ internal sealed partial class FleetPanel
         if (hit == null || _lastClickKind != hit.Kind || _lastClick != hit.Id) _lastClick = null;
         bool outside = !Inside(p);
         bool popupDismissed = false;
+        if (RoleMenuOpen && !RoleBounds.Contains(p) && !RoleButton.Contains(p))
+        {
+            CloseRoleMenu();
+            popupDismissed = true;
+        }
         if (_context != null && !_context.Bounds.Contains(p))
         {
             CloseContext();
@@ -234,11 +247,12 @@ internal sealed partial class FleetPanel
 
     private void StartRightPress(Vector2 p, Hit? hit)
     {
-        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !Inside(p)) return;
+        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !RoleMenuOpen && !Inside(p)) return;
         _rightCaptured = true;
         _rightOrigin = null;
         _rightPress = p;
         if (_captured) { CancelIntention(); return; }
+        if (RoleMenuOpen) { CloseRoleMenu(); return; }
         if (_context != null) { CloseContext(); return; }
         if (_fleetManagement != null) { CloseFleetManagement(); return; }
         if (TypeMenuOpen) { CloseTypeMenu(); return; }

@@ -13,8 +13,14 @@ internal sealed partial class FleetPanel
     private bool HasMoveCommand => _expanded && _editor == Editor.None && (_fleet == null ? _checked.Count > 0 : CurrentFleet?.Members.Count > 0);
     internal bool PickingMovement => _moveIds != null;
     // 以完整编制判断全选，搜索或舰种过滤只改变可见行。
-    private bool MovingWholeFleet => CurrentFleet is { } fleet && (_checked.Count == 0
+    private bool WholeCommandFleet => CurrentFleet is { } fleet && (_checked.Count == 0
         || fleet.Members.Count == _checked.Count && fleet.Members.All(_checked.Contains));
+
+    private FleetCommandScope CommandScope()
+    {
+        var whole = WholeCommandFleet;
+        return new(_fleet, whole, (whole ? CurrentFleet!.Members : _checked).ToArray());
+    }
     private string[]? _moveIds;
     private bool _moveWhole;
     private Vector2? _movePress;
@@ -32,8 +38,10 @@ internal sealed partial class FleetPanel
     private void BeginMovement()
     {
         if (!HasMoveCommand) return;
-        _moveWhole = MovingWholeFleet;
-        _moveIds = (_moveWhole ? CurrentFleet!.Members : _checked).ToArray();
+        var scope = CommandScope();
+        _moveWhole = scope.WholeFleet;
+        _moveIds = scope.Members;
+        CloseRoleMenu();
         EndTextInput();
         CloseContext();
         CloseTypeMenu();

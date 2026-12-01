@@ -42,10 +42,11 @@ internal sealed partial class FleetPanel
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
     internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _context != null
-        || _fleetManagement != null || EditingVessel || TypeMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
+        || _fleetManagement != null || EditingVessel || TypeMenuOpen || RoleMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
     private bool EditingVessel => _editor is Editor.RenameShip or Editor.ScrapShip;
     private bool Inside(Vector2 p) => InsideLayout(p) || (_expanded && TypeMenuContains(p))
-        || (_context != null && _context.Bounds.Contains(p)) || (_fleetManagement?.Bounds.Contains(p) == true);
+        || (_context != null && _context.Bounds.Contains(p)) || (_fleetManagement?.Bounds.Contains(p) == true)
+        || (RoleMenuOpen && RoleBounds.Contains(p));
 
     internal void Show()
     {
@@ -84,6 +85,7 @@ internal sealed partial class FleetPanel
             if (_moveWhole && _moveIds != null && CurrentFleet != null && !_moveIds.SequenceEqual(CurrentFleet.Members))
                 EndMovement();
             _checked.RemoveAll(id => !_controller.Catalog.Vessels.ContainsKey(id) || _controller.OwnerOf(id) != _fleet);
+            if (RoleMenuOpen) ValidateRoleSelection(CommandScope());
             if (_focus != null && (!_controller.Catalog.Vessels.ContainsKey(_focus) || _controller.OwnerOf(_focus) != _fleet))
                 _focus = null;
             if (_editor == Editor.RenameShip && (_editedShip == null || _checked.Count != 1
@@ -104,6 +106,7 @@ internal sealed partial class FleetPanel
             _notice = _controller.Notice;
             _dirty = true;
         }
+        if (Time.unscaledTime >= _nextRoleRefresh) RefreshRoleSummary();
         if (_dirty) Render();
         UpdateMoveMarker();
         PointerInput();
@@ -119,6 +122,8 @@ internal sealed partial class FleetPanel
         CloseContext();
         CloseFleetManagement();
         CloseTypeMenu();
+        CloseRoleMenu();
+        _roleSummaryScope = null;
         _rightCaptured = false;
         if (EditingVessel) CloseVesselEditor();
         else if (EditingText) EndTextInput();
@@ -159,6 +164,7 @@ internal sealed partial class FleetPanel
         _rowOffset = 0;
         CloseContext();
         CloseFleetManagement();
+        CloseRoleMenu();
         ResetVesselFilters();
         _search = "";
         if (_surface != null) _surface.Search.text = "";

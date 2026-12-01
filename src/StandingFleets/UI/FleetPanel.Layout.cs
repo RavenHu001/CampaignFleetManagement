@@ -77,13 +77,14 @@ internal sealed partial class FleetPanel
         DrawVesselTypeOptions();
         DrawContextMenu();
         DrawFleetManagement();
+        DrawRoleMenu();
         ui.End();
     }
 
-    private void Control(Rect rect, string text, Action click, bool active = false, bool caution = false, bool enabled = true)
+    private void Control(Rect rect, string text, Action click, bool active = false, bool caution = false, bool enabled = true, string? id = null)
     {
         _surface!.ButtonFace(rect, text, active, enabled, danger: caution);
-        _hits.Add(new Hit(rect, Area.Control, null, enabled ? click : null));
+        _hits.Add(new Hit(rect, Area.Control, id, enabled ? click : null));
     }
 
     private void DrawDock()
@@ -319,8 +320,12 @@ internal sealed partial class FleetPanel
         {
             ui.Frame(CommandStrip);
             if (HasMoveCommand)
+            {
                 Control(new Rect(CommandStrip.x + 5, CommandStrip.y + 3, 165, 31),
-                    MovingWholeFleet ? "移动整支舰队" : $"移动所选 {_checked.Count} 艘", BeginMovement);
+                    WholeCommandFleet ? "移动整支舰队" : $"移动所选 {_checked.Count} 艘", BeginMovement);
+                RefreshRoleSummary();
+                Control(RoleButton, _roleSummary, OpenRoleMenu, active: RoleMenuOpen);
+            }
             if (fleet != null)
                 Control(new Rect(CommandStrip.xMax - 182, CommandStrip.y + 3, 177, 31),
                     fleet.ReturnAfterRepair ? "修后自动归队 · 开" : "修后自动归队 · 关",

@@ -184,19 +184,23 @@ internal sealed partial class StandingFleetController
             Report(string.Join(" ", notices));
     }
 
+    private (CampaignController.Data Data, Player Player) RequireCommandContext()
+    {
+        var data = CampaignController.Instance?.CampaignData;
+        if (!_ready || !_visible || _pending.HasValue || !CanUsePanel() || data?.Pointer != _campaign)
+            throw new InvalidOperationException("战役状态已变化，请重新打开名册。");
+        var player = G.ui.GetPlayer();
+        if (player == null)
+            throw new InvalidOperationException("玩家舰艇尚未就绪。");
+        return (data!, player);
+    }
+
     private bool Change(Func<string> change)
     {
         // UI 松手可能比上一次目录刷新晚几帧。用最新名册和科技复核整批后才提交操作。
         try
         {
-            var ui = G.ui;
-            var campaign = CampaignController.Instance;
-            if (!_ready || !_visible || _pending.HasValue || !CanUsePanel()
-                || campaign?.CampaignData?.Pointer != _campaign)
-                throw new InvalidOperationException("战役状态已变化，请重新打开名册。");
-            var player = ui.GetPlayer();
-            if (player == null)
-                throw new InvalidOperationException("玩家舰艇尚未就绪。");
+            var (_, player) = RequireCommandContext();
             Refresh(player);
             var result = change();
             RemoveDepartedOrders();
