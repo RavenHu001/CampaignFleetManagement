@@ -1,14 +1,14 @@
 # CampaignFleetManagement
 
-Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和在建舰艇，可调遣整队或所选成员、批量分配完工港。舰队页和潜艇页只激活可见行和少量缓冲行，保留原版滚动、排序和跨屏多选。
+Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和在建舰艇，可调遣舰艇、设置在港舰艇及海上特遣舰队的职责，并批量分配完工港。舰队页和潜艇页只激活可见行和少量缓冲行，保留原版滚动、排序和跨屏多选。
 
 ## 下载与安装
 
-[v0.3.0 开发版 ZIP](release/v0.3.0/CampaignFleetManagement-v0.3.0.zip) · [v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip) · [v0.1.5 ZIP](release/v0.1.5/CampaignFleetManagement-v0.1.5.zip) · [更新日志](CHANGELOG.md)
+当前开发版为 v0.4.0，可[从源码构建](#从源码构建)。历史安装包见 [v0.3.0 ZIP](release/v0.3.0/CampaignFleetManagement-v0.3.0.zip)、[v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip)及[更新日志](CHANGELOG.md)。
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
-2. 下载 ZIP 并解压，将其中的 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。也可以直接下载 DLL。更新时，关闭游戏并替换已有的同名 DLL。
-3. 启动游戏。在游戏目录下的 `MelonLoader/Latest.log` 中确认 `Campaign Fleet Management v0.3.0`。选港和潜艇页优化加载后，日志分别会显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
+2. 将构建生成的 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。使用历史安装包时，从 ZIP 解压该 DLL。更新时，关闭游戏并替换已有的同名 DLL。
+3. 启动游戏，在 `MelonLoader/Latest.log` 中核对所装版本，例如 `Campaign Fleet Management v0.4.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
 适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
@@ -26,6 +26,8 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 左侧名册的「港口状态」依次切换全部、在港和不在港。切换筛选会保留勾选，底部「清选」可清除整个选区。
 
+底部命令栏的「职责」按在港和海上分区。在港按舰艇修改，海上须选齐目标特遣舰队的全部成员。部分覆盖的编队会显示已选比例。确认前可查看影响范围，现行职责和港口状态也显示在左侧舰船卡上。[职责操作与规则](docs/implemented/fleet-role-command.md)
+
 ### 大地图在建舰
 
 战役大地图右侧国家概览下方的「在建舰」会向左打开名册。可查看本国在建水面舰和潜艇的进度、暂停状态及完工港，按舰种、建造状态和港口分配状态筛选，或搜索舰名、舰级、舰种和港名。
@@ -33,6 +35,12 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 选中一艘或多艘同类舰艇，点「分配完工港」，再点高亮港旗预览并确认。Ctrl 增减单艘，Shift 按显示顺序选择连续区间。Esc 取消选港并保留选区。完工港随原版战役存档保存。
 
 两侧名册都可通过右键操作舰艇。右键未选中的一行会切成单选。单选时可在浮动子窗重命名。左侧可批量封存、启用或报废当前筛选中已选的同类在港舰艇。启用会为缺员舰补满船员，预备船员不足时整批保留原配员。右侧按右键舰艇的状态显示「暂停建造」或「继续建造」，水面舰批量操作只处理选区中需要切换状态的舰艇，潜艇按单艇操作。两侧的「报废舰艇」在多选时显示可报废数量，确认前会列明舰名。
+
+### 名册排序、选择与详情
+
+- 两个名册都可从「排序」选择条件、调整升降序或恢复默认。排序保留现有舰艇选择，Shift 按当前显示顺序选取区间。再次单击已选行只取消该舰。左侧成员行使用 150 毫秒窗口区分复点与双击定位。
+- 舰船卡常驻显示月费，使用 `k` 或 `m` 缩写。两边可独立开启「详情」侧窗，单选时显示排水量、建成年或开工年和带费用类型的月费。详情千元以上统一使用 `k`，悬停可查看未缩写的金额。
+- 清选或多选时侧窗暂时收起，再次单选时自动显示。可按底部「详情」切换，或点侧窗的「×」关闭。右侧「详情」与「清选」「分配完工港」在同一行。
 
 ### 舰队编制的保存与备份
 
@@ -51,7 +59,7 @@ $env:UAD_GAME_DIR = 'D:\SteamLibrary\steamapps\common\Ultimate Admiral Dreadnoug
 dotnet build -c Release
 ```
 
-构建产物为 `bin/Release/net6.0/CampaignFleetManagement.dll`。用于安装的版本统一放在 [release](release/) 目录。
+构建产物为 `bin/Release/net6.0/CampaignFleetManagement.dll`。历史开发包保存在 [release](release/) 目录。
 
 ## 目录归属
 
@@ -71,6 +79,6 @@ dotnet build -c Release
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
-v0.3.0 开发包使用游戏副本和隔离战役存档验证。存档来源、运行目录和验证范围见[开发版隔离验证](docs/implemented/fleet-page-performance.md#开发版隔离验证)。
+v0.3.0 和 v0.4.0 的开发验证使用本机游戏副本和隔离战役存档。存档来源、运行目录和验证范围见[开发版隔离验证](docs/implemented/fleet-page-performance.md#开发版隔离验证)。
 
 [开发方案](docs/implemented/development-draft.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)
