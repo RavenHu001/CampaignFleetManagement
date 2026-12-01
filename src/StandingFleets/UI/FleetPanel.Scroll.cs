@@ -6,9 +6,9 @@ namespace CampaignFleetManagement;
 
 internal sealed partial class FleetPanel
 {
-    // 滑块位置和滚轮都映射到同一个首项下标。拖动时保留按下点在滑块内的偏移，
+    // 滑块位置和滚轮共用滚动偏移。拖动时保留按下点在滑块内的偏移，
     // 因此按住滑块边缘不会跳行；点击轨道空白则把滑块中心移到点击位置。
-    private sealed record ScrollTrack(PanelScroll Scroll, Action<int> Set);
+    private sealed record ScrollTrack(PanelScroll Scroll, Action<float> Set);
     private float _thumbGrab;
 
     private void DrawScrollbar(Rect bounds, int count, int visible, int offset, Action<int> set)
@@ -17,7 +17,10 @@ internal sealed partial class FleetPanel
         DrawScrollbar(scroll, set);
     }
 
-    private void DrawScrollbar(PanelScroll scroll, Action<int> set)
+    private void DrawScrollbar(PanelScroll scroll, Action<int> set) =>
+        DrawScrollTrack(scroll, offset => set(Mathf.RoundToInt(offset)));
+
+    private void DrawScrollTrack(PanelScroll scroll, Action<float> set)
     {
         _surface!.Draw(scroll.Bounds, Cell);
         _surface.Draw(Inset(scroll.Thumb, 2), Muted, raycast: false);
@@ -27,7 +30,7 @@ internal sealed partial class FleetPanel
     private void ScrollTo(ScrollTrack track, Vector2 p, bool begin)
     {
         if (begin) _thumbGrab = track.Scroll.Grab(p);
-        track.Set(track.Scroll.Offset(p, _thumbGrab));
+        track.Set(track.Scroll.ContinuousOffset(p, _thumbGrab));
         _dirty = true;
     }
 }

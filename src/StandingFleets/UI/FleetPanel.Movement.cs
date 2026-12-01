@@ -53,7 +53,7 @@ internal sealed partial class FleetPanel
         _dirty = true;
     }
 
-    // 选点使用独立的按下/松手状态。不会走“点空白取消选队”，也不会占用拖图或滚轮镜头。
+    // 选点使用独立的按下/松手状态，拖图和滚轮仍交给地图镜头。
     private void MovePointer(Vector2 p, Hit? hit, bool down, bool held, bool up, bool escape, float wheel)
     {
         if (escape)

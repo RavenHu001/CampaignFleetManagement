@@ -16,17 +16,20 @@ internal sealed partial class FleetPanel
     private static readonly Rect Roster = new(18, 332, 362, 418);
     private static readonly Rect RosterScroll = new(Roster.x + 10, 409, 12, 289);
     private static readonly Rect Creation = new(386, 332, 317, 418);
-    private const int VisibleRows = 4, VisibleCards = 4;
+    private const int VisibleRows = 4;
+    private const float CardStart = 484, CardEnd = 1359, CardWidth = 197, CardGap = 6;
+    private const float CardStride = CardWidth + CardGap, CardY = 975, FullCardHeight = 85;
+    private static float CardContentWidth(int count) => Math.Max(0, count * CardStride - CardGap);
+    private float MaximumCardOffset => Math.Max(0, CardContentWidth(_controller.Fleets.Count) - (CardEnd - CardStart));
+    private Rect CardViewport => new(CardStart, CardY - 4, CardEnd - CardStart,
+        (MaximumCardOffset > 0 ? 74 : FullCardHeight) + 8);
 
     private static readonly Rect InfoStrip = new(418, 922, 1142, 37);
-    private bool HasManagementMenu => _editor is Editor.Manage or Editor.Rename or Editor.Disband
-        or Editor.RenameShip or Editor.ScrapShip;
     private int ScrapVisibleRows => Math.Clamp(_scrapReview?.Ids.Length ?? 0, 1, 7);
     private Rect ManagementBounds => new(28, 411, 341, _editor switch
     {
-        Editor.Rename or Editor.RenameShip => 122,
+        Editor.RenameShip => 122,
         Editor.ScrapShip => 82 + ScrapVisibleRows * 29,
-        Editor.Manage when CurrentFleet?.ReturnTarget != null => 131,
         _ => 93
     });
 
@@ -62,24 +65,25 @@ internal sealed partial class FleetPanel
             DrawRoster(fleet);
             DrawActions(fleet);
             if (_editor == Editor.Create) DrawCreation();
-            ui.Search.interactable = !EditingVessel;
+            ui.Search.interactable = !EditingVessel && _fleetManagement == null;
             ui.Input(ui.Search, SearchField);
         }
         else ui.Search.gameObject.SetActive(false);
         if (_expanded && _editor == Editor.Create)
             ui.Input(ui.Name, new Rect(394, 375, 301, 35));
-        else if (_expanded && (_editor is Editor.Rename or Editor.RenameShip))
+        else if (_expanded && _editor == Editor.RenameShip)
             ui.Input(ui.Name, RenameField);
-        else ui.Name.gameObject.SetActive(false);
+        else if (_fleetManagement?.Step != FleetManagementStep.Rename) ui.Name.gameObject.SetActive(false);
         DrawVesselTypeOptions();
         DrawContextMenu();
+        DrawFleetManagement();
         ui.End();
     }
 
-    private void Control(Rect rect, string text, Action click, bool active = false, bool caution = false)
+    private void Control(Rect rect, string text, Action click, bool active = false, bool caution = false, bool enabled = true)
     {
-        _surface!.ButtonFace(rect, text, active, danger: caution);
-        _hits.Add(new Hit(rect, Area.Control, null, click));
+        _surface!.ButtonFace(rect, text, active, enabled, danger: caution);
+        _hits.Add(new Hit(rect, Area.Control, null, enabled ? click : null));
     }
 
     private void DrawDock()
@@ -87,34 +91,44 @@ internal sealed partial class FleetPanel
         var ui = _surface!;
         ui.Frame(Dock);
         var fleets = _controller.Fleets;
-        _cardOffset = Math.Clamp(_cardOffset, 0, Math.Max(0, fleets.Count - VisibleCards));
-        const int y = 975, fullCardHeight = 85;
-        int fleetCardHeight = fleets.Count > VisibleCards ? 74 : fullCardHeight;
-        var add = new Rect(428, y, 50, fullCardHeight);
+        _cardOffset = Math.Clamp(_cardOffset, 0, MaximumCardOffset);
+        var viewport = CardViewport;
+        float fleetCardHeight = viewport.height - 8;
+        var add = new Rect(428, CardY, 50, FullCardHeight);
         ui.Draw(add, Line);
         var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning) : ControlFill;
         ui.Draw(Inset(add, 1), addFill, "+", 32, true, ink: Accent);
         _hits.Add(new Hit(add, Area.CreateFleet, null, BeginCreate));
-        for (int i = 0; i < VisibleCards && _cardOffset + i < fleets.Count; i++)
+        ui.BeginClip(viewport);
+        int first = Mathf.FloorToInt(_cardOffset / CardStride);
+        for (int i = first; i < fleets.Count; i++)
         {
-            var f = fleets[_cardOffset + i];
-            Card(new Rect(CardStart + i * CardStride, y, CardStride - 6, fleetCardHeight), f.Id, f.Name,
-                $"{(f.IsSubmarine ? "潜艇" : "水面舰")} · {f.Members.Count} 艘");
+            float x = CardStart + i * CardStride - _cardOffset;
+            if (x >= viewport.xMax) break;
+            float left = Math.Max(x, viewport.xMin), right = Math.Min(x + CardWidth, viewport.xMax);
+            if (left >= right) continue;
+            var f = fleets[i];
+            Card(new Rect(x, CardY, CardWidth, fleetCardHeight), f.Id, f.Name,
+                $"{(f.IsSubmarine ? "潜艇" : "水面舰")} · {f.Members.Count} 艘",
+                new Rect(left, CardY, right - left, fleetCardHeight));
         }
-        DrawScrollbar(new Rect(CardStart, 1052, CardStride * VisibleCards - 6, 15), fleets.Count, VisibleCards,
-            _cardOffset, offset => _cardOffset = offset);
         if (_insertionSlot >= 0)
         {
-            // 两牌之间的竖线即松手后的插入点。首端和尾端也有独立的位置。
-            float x = CardStart + (_insertionSlot - _cardOffset) * CardStride - 3;
-            ui.Draw(new Rect(x - 2, y - 4, 4, fleetCardHeight + 8), Officer, raycast: false);
-            ui.Draw(new Rect(x - 5, y - 4, 10, 4), Officer, raycast: false);
+            // 首尾插入位也使用内容坐标。落点在可见边缘时让标线贴齐视口。
+            float x = Math.Clamp(CardStart + _insertionSlot * CardStride - _cardOffset - CardGap / 2,
+                viewport.xMin + 2, viewport.xMax - 2);
+            ui.Draw(new Rect(x - 2, viewport.y, 4, viewport.height), Officer, raycast: false);
+            ui.Draw(new Rect(x - 5, viewport.y, 10, 4), Officer, raycast: false);
         }
-        ui.Draw(new Rect(1365, y + 4, 1, fullCardHeight - 8), Line, raycast: false);
-        Card(new Rect(1373, y, 177, fullCardHeight), null, "未编组", $"{_unassigned.Count} 艘");
+        ui.EndClip();
+        if (PanelScroll.Create(new Rect(CardStart, 1052, viewport.width, 15), CardContentWidth(fleets.Count),
+            viewport.width, _cardOffset) is { } scroll)
+            DrawScrollTrack(scroll, offset => _cardOffset = offset);
+        ui.Draw(new Rect(1365, CardY + 4, 1, FullCardHeight - 8), Line, raycast: false);
+        Card(new Rect(1373, CardY, 177, FullCardHeight), null, "未编组", $"{_unassigned.Count} 艘");
     }
 
-    private void Card(Rect rect, string? id, string title, string detail)
+    private void Card(Rect rect, string? id, string title, string detail, Rect? visibleBounds = null)
     {
         bool hovered = _dragging && _hoverTarget == (id ?? "");
         bool selected = _expanded && _fleet == id;
@@ -129,7 +143,7 @@ internal sealed partial class FleetPanel
         var subtitle = hovered ? (_dropValid ? "可移入" : "无法移入") : detail;
         ui.Draw(new Rect(rect.x + 11, rect.y + 46, rect.width - 20, 27), fill, subtitle, 14,
             ink: hovered ? Ink : selected ? Accent : Muted);
-        _hits.Add(new Hit(rect, Area.Card, id, () => Select(id)));
+        _hits.Add(new Hit(visibleBounds ?? rect, Area.Card, id, null));
     }
 
     private void DrawRoster(StandingFleet? fleet)
@@ -140,9 +154,9 @@ internal sealed partial class FleetPanel
         if (fleet != null)
             Control(ManageButton, "管理", () =>
             {
-                CloseTypeMenu();
-                _editor = _editor == Editor.Manage ? Editor.None : Editor.Manage;
-            }, active: _editor is Editor.Manage or Editor.Rename or Editor.Disband);
+                if (_fleetManagement != null) CloseFleetManagement();
+                else OpenFleetManagement(fleet.Id);
+            }, active: _fleetManagement is { OnCard: false });
 
         DrawPortFilter(new Rect(296, 376, 78, 28));
 
@@ -169,7 +183,7 @@ internal sealed partial class FleetPanel
         Control(clear, "清选", () => { _checked.Clear(); _focus = _anchor = null; });
         DrawScrollbar(RosterScroll, rows.Count, VisibleRows, _rowOffset, offset => _rowOffset = offset);
 
-        if (HasManagementMenu)
+        if (EditingVessel)
         {
             // 重命名在当前名册内输入、确认和取消，与解散共用这个局部面板。
             // 即使面板遮住成员行，空白区域也不能把点击传到下面的成员行。
@@ -187,35 +201,9 @@ internal sealed partial class FleetPanel
                 });
                 Control(layout.Cancel, "取消", CloseVesselEditor);
             }
-            else if (_editor == Editor.ScrapShip)
-            {
-                DrawScrapReview(menu);
-            }
-            else if (fleet == null) return;
-            else if (_editor == Editor.Disband)
-            {
-                ui.Draw(new Rect(35, 414, 326, 41), Panel, $"解散「{fleet.Name}」？{fleet.Members.Count} 艘将移入未编组。", 15);
-                Control(new Rect(39, 460, 146, 34), "确认解散", () => { if (_controller.Disband(fleet.Id)) Select(null); }, caution: true);
-                Control(new Rect(192, 460, 163, 34), "取消", () => _editor = Editor.None);
-            }
-            else if (_editor == Editor.Rename)
-            {
-                ui.Draw(new Rect(35, 414, 326, 28), Panel, "重命名舰队", 17, bold: true);
-                Control(new Rect(37, 487, 158, 34), "保存名称", () =>
-                {
-                    if (_controller.Rename(fleet.Id, ui.Name.text.Trim())) _editor = Editor.None;
-                }, active: true);
-                Control(new Rect(201, 487, 161, 34), "取消", () => _editor = Editor.None);
-            }
             else
             {
-                Control(new Rect(39, 422, 147, 34), "重命名", () => BeginRename(fleet));
-                if (fleet.ReturnTarget != null)
-                    Control(new Rect(39, 499, 316, 34), "撤销整队目标及待令", () => { _controller.CancelFleetOrder(fleet.Id); _editor = Editor.None; });
-                Control(new Rect(192, 422, 163, 34), "解散舰队…", () => _editor = Editor.Disband, caution: true);
-                var target = RoleTarget;
-                if (target != null && target != fleet.Flagship) RoleControls(fleet, target, new Rect(39, 461, 316, 31));
-                else if (target == null) ui.Draw(new Rect(39, 462, 316, 30), Panel, "在名册点选一艘成员舰可指定职务。", 14);
+                DrawScrapReview(menu);
             }
         }
     }
@@ -251,14 +239,6 @@ internal sealed partial class FleetPanel
         _editedShip = null;
         _scrapReview = null;
         _editor = Editor.None;
-        _dirty = true;
-    }
-
-    private void BeginRename(StandingFleet fleet)
-    {
-        CloseTypeMenu();
-        _surface!.Name.text = fleet.Name;
-        _editor = Editor.Rename;
         _dirty = true;
     }
 
@@ -308,15 +288,6 @@ internal sealed partial class FleetPanel
         ui.Draw(new Rect(left + 152, y+48, 69, 22), color, $"燃料 {v.Fuel}", 13);
         ui.Draw(new Rect(left + 221, y+48, right - left - 221, 22), color, $"船员 {v.Crew}", 13);
         _hits.Add(new Hit(row, Area.Row, v.Id, null));
-    }
-
-    private string? RoleTarget => _checked.Count == 1 ? _checked[0] : null;
-
-    private void RoleControls(StandingFleet fleet, string target, Rect primary)
-    {
-        string role = fleet.IsSubmarine ? "指挥艇" : "旗舰";
-        Control(primary, "设为" + role,
-            () => _controller.SetFlagship(fleet.Id, target));
     }
 
     private void DrawCreation()

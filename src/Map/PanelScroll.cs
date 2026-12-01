@@ -2,15 +2,15 @@ using UnityEngine;
 
 namespace CampaignFleetManagement;
 
-internal sealed record PanelScroll(Rect Bounds, Rect Thumb, int Maximum, bool Horizontal)
+internal sealed record PanelScroll(Rect Bounds, Rect Thumb, float Maximum, bool Horizontal)
 {
-    internal static PanelScroll? Create(Rect bounds, int count, int visible, int offset)
+    internal static PanelScroll? Create(Rect bounds, float count, float visible, float offset)
     {
         if (count <= visible) return null;
         bool horizontal = bounds.width > bounds.height;
         float length = horizontal ? bounds.width : bounds.height;
         float thumbLength = Mathf.Min(length, Mathf.Max(20, length * visible / count));
-        int maximum = count - visible;
+        float maximum = count - visible;
         float position = (length - thumbLength) * Mathf.Clamp(offset, 0, maximum) / maximum;
         var thumb = horizontal
             ? new Rect(bounds.x + position, bounds.y, thumbLength, bounds.height)
@@ -22,10 +22,12 @@ internal sealed record PanelScroll(Rect Bounds, Rect Thumb, int Maximum, bool Ho
         ? Horizontal ? at.x - Thumb.x : at.y - Thumb.y
         : (Horizontal ? Thumb.width : Thumb.height) / 2f;
 
-    internal int Offset(Vector2 at, float grab)
+    internal int Offset(Vector2 at, float grab) => Mathf.RoundToInt(ContinuousOffset(at, grab));
+
+    internal float ContinuousOffset(Vector2 at, float grab)
     {
         float cursor = Horizontal ? at.x - Bounds.x : at.y - Bounds.y;
         float length = Horizontal ? Bounds.width - Thumb.width : Bounds.height - Thumb.height;
-        return length > 0 ? Mathf.RoundToInt(Mathf.Clamp01((cursor - grab) / length) * Maximum) : 0;
+        return length > 0 ? Mathf.Clamp01((cursor - grab) / length) * Maximum : 0;
     }
 }

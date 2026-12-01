@@ -78,7 +78,6 @@ internal sealed partial class FleetPanel
         Control(button, label, () =>
         {
             if (_typeMenuOpen) { CloseTypeMenu(); return; }
-            if (_editor is Editor.Manage or Editor.Rename or Editor.Disband) _editor = Editor.None;
             _typeMenuOpen = true;
             _typeOffset = 0;
             _dirty = true;

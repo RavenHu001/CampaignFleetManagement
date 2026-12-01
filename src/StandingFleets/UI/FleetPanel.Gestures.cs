@@ -17,8 +17,6 @@ internal sealed partial class FleetPanel
     private bool _rightCaptured, _dropValid, _textWasFocused;
     private Hit? _rightOrigin;
     private Vector2 _rightPress;
-    private Vector2? _outsidePress;
-    private const int CardStart = 484, CardStride = 203;
     private bool _sorting;
     private int _insertionSlot = -1;
     private float _nextEdgeScroll;
@@ -26,7 +24,8 @@ internal sealed partial class FleetPanel
     private int _dragRevision = -1, _escapeFrame = -1;
 
     // UI 和原版菜单可能以不同顺序轮询同一次 Esc。处理后保留帧号，让原版不会再打开暂停菜单。
-    internal bool WantsEscape => _visible && (PickingMovement || _captured || _rightCaptured || _context != null || TypeMenuOpen
+    internal bool WantsEscape => _visible && (PickingMovement || _captured || _rightCaptured || _context != null
+        || _fleetManagement != null || TypeMenuOpen
         || _editor != Editor.None || EditingText || _textWasFocused || _escapeFrame == Time.frameCount);
 
     private void PointerInput()
@@ -37,7 +36,6 @@ internal sealed partial class FleetPanel
         if (!_captured && !_rightCaptured && construction != null
             && (construction.OwnsPointer || construction.EditingText || construction.EscapeConsumed))
         {
-            _outsidePress = null;
             // 鼠标停在右侧时仍可退出左侧的活动菜单。只转发已归属左侧的按键。
             if (escape && WantsEscape) FeedPointer(pointer, false, false, false, false, false, false, true, 0);
             return;
@@ -52,6 +50,12 @@ internal sealed partial class FleetPanel
         bool rightHeld, bool rightUp, bool escape, float wheel)
     {
         if (!_visible) return;
+        // 帧率低时，迟到的第二次按下可能是本帧收到的第一个事件。
+        if (leftDown && _deselectAt is { } at && Time.unscaledTime > at)
+        {
+            FinishCardClick(Time.unscaledTime);
+            if (_dirty) Render();
+        }
         var hit = HitAt(p);
         if (PickingMovement)
         {
@@ -63,6 +67,7 @@ internal sealed partial class FleetPanel
             _escapeFrame = Time.frameCount;
             if (_captured || _rightCaptured) CancelIntention();
             else if (_context != null) CloseContext();
+            else if (_fleetManagement != null) CloseFleetManagement();
             else if (TypeMenuOpen) CloseTypeMenu();
             else if (EditingVessel) CloseVesselEditor();
             else if (EditingText || _textWasFocused) EndTextInput();
@@ -70,12 +75,21 @@ internal sealed partial class FleetPanel
             _dirty = true;
         }
         _textWasFocused = EditingText;
-        if (rightDown) { _lastClick = null; StartRightPress(p, hit); }
+        if (rightDown)
+        {
+            _deselectAt = null;
+            _lastClick = null;
+            StartRightPress(p, hit);
+        }
+        // 右击和拖动也按整段手势判定，划出再回到原卡片不会打开菜单。
+        if (_rightCaptured && _rightOrigin != null && PastDragThreshold(_rightPress, p)) _rightOrigin = null;
         if (_rightCaptured && rightUp)
         {
-            if (_rightOrigin != null && hit?.Kind == _rightOrigin.Kind && hit.Id == _rightOrigin.Id
-                && !PastDragThreshold(_rightPress, p))
-                OpenContext(hit, p);
+            if (_rightOrigin != null && hit?.Kind == _rightOrigin.Kind && hit.Id == _rightOrigin.Id)
+            {
+                if (hit.Kind == Area.Card) OpenFleetManagement(hit.Id!, hit.Bounds);
+                else OpenContext(hit, p);
+            }
             _rightOrigin = null;
             _rightCaptured = false;
             _releaseFrame = Time.frameCount;
@@ -83,19 +97,10 @@ internal sealed partial class FleetPanel
         if (!rightHeld && !rightDown && !rightUp) { _rightCaptured = false; _rightOrigin = null; }
 
         if (leftDown && !_rightCaptured) StartLeftPress(p, hit);
-        if (_outsidePress is { } outside)
-        {
-            // 放开时才取消舰队选择，允许玩家拖动地图照常平移、来回查看舰队的位置。
-            if (PastDragThreshold(outside, p) || !leftHeld || leftUp)
-            {
-                if (leftUp && !PastDragThreshold(outside, p) && !Inside(p)) DeselectFleet();
-                _outsidePress = null;
-            }
-        }
         if (_captured && _pressed?.Track is { } track && (leftHeld || leftUp))
             ScrollTo(track, p, begin: false);
         // 先更新可见区，再计算本帧插入线，滚轮滚过屏外几队后松手也能对准当前牌。
-        if (wheel != 0 && _context == null && _pressed?.Track == null)
+        if (wheel != 0 && _context == null && _fleetManagement == null && _pressed?.Track == null)
         {
             int step = wheel > 0 ? -1 : 1;
             if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
@@ -104,12 +109,19 @@ internal sealed partial class FleetPanel
                 if (_editor == Editor.ScrapShip && ManagementBounds.Contains(p)) SetScrapOffset(_scrapOffset + step);
                 else if (_expanded && Roster.Contains(p)) { _rowOffset += step; _dirty = true; }
                 else if (_expanded && _editor == Editor.Create && Creation.Contains(p)) { _chosenOffset += step; _dirty = true; }
-                else if (Dock.Contains(p)) { ScrollCards(step); _dirty = true; }
+                else if (Dock.Contains(p))
+                {
+                    ScrollCards(-wheel * CardStride / 2);
+                    // 滚轮和松手可能在同一帧，拖放以滚动后的卡片位置为准。
+                    if (_captured && _dirty) { Render(); hit = HitAt(p); }
+                }
             }
         }
         if (_captured && _pressed is { Kind: Area.Card, Id: not null } card
             && (_sorting || PastDragThreshold(_press, p)))
             TrackFleetOrder(p, card.Id);
+        if (_captured && _pressed is { Kind: Area.Card, Id: null } && PastDragThreshold(_press, p))
+            CancelIntention();
         if (_captured && _pressed is { Kind: Area.Row, Id: not null } origin
             && (_dragging || PastDragThreshold(_press, p)))
             TrackDrag(p, origin.Id, hit);
@@ -149,8 +161,13 @@ internal sealed partial class FleetPanel
 
     }
 
-    private void ScrollCards(int step) => _cardOffset = Math.Clamp(_cardOffset + step, 0,
-        Math.Max(0, _controller.Fleets.Count - VisibleCards));
+    private void ScrollCards(float distance)
+    {
+        float offset = Math.Clamp(_cardOffset + distance, 0, MaximumCardOffset);
+        if (_cardOffset == offset) return;
+        _cardOffset = offset;
+        _dirty = true;
+    }
 
     private void TrackFleetOrder(Vector2 p, string fleetId)
     {
@@ -161,20 +178,17 @@ internal sealed partial class FleetPanel
         _lastClick = null;
         _sorting = true;
         int slot = -1;
-        int shown = Math.Min(VisibleCards, fleets.Count - _cardOffset);
-        var lane = new Rect(CardStart - 3, 968, CardStride * shown, 84);
+        var lane = CardViewport;
+        lane.width = Math.Min(lane.width, CardContentWidth(fleets.Count) + CardGap);
         if (lane.Contains(p))
         {
             int edge = p.x < lane.x + 20 ? -1 : p.x > lane.xMax - 20 ? 1 : 0;
             if (edge == 0) _nextEdgeScroll = Time.unscaledTime + .45f;
             else if (Time.unscaledTime >= _nextEdgeScroll)
-            {
-                ScrollCards(edge);
-                _nextEdgeScroll = Time.unscaledTime + .35f;
-                _dirty = true;
-            }
-            // 左半张牌对应其前方，右半张对应其后方；始终按实际可见卡组计算。
-            slot = _cardOffset + Mathf.Clamp(Mathf.FloorToInt((p.x - lane.x) / CardStride + .5f), 0, shown);
+                ScrollCards(edge * CardStride * 3 * Time.unscaledDeltaTime);
+            // 换算到完整内容坐标后比较卡片中线，边缘只有部分可见时也用相同的落点。
+            float contentX = p.x - CardStart + _cardOffset;
+            slot = Math.Clamp(Mathf.FloorToInt((contentX + CardStride - CardWidth / 2) / CardStride), 0, fleets.Count);
         }
         if (_insertionSlot != slot) _dirty = true;
         _insertionSlot = slot;
@@ -183,6 +197,8 @@ internal sealed partial class FleetPanel
 
     private void StartLeftPress(Vector2 p, Hit? hit)
     {
+        if (hit != null) _deselectAt = null;
+        if (hit == null || _lastClickKind != hit.Kind || _lastClick != hit.Id) _lastClick = null;
         bool outside = !Inside(p);
         bool popupDismissed = false;
         if (_context != null && !_context.Bounds.Contains(p))
@@ -195,40 +211,38 @@ internal sealed partial class FleetPanel
             CloseTypeMenu();
             popupDismissed = true;
         }
-        if (HasManagementMenu && !ManagementBounds.Contains(p)
-            && (EditingVessel || CurrentFleet == null || !ManageButton.Contains(p)))
+        if (_fleetManagement is { } menu && !menu.Bounds.Contains(p) && (menu.OnCard || !ManageButton.Contains(p)))
         {
-            popupDismissed |= EditingVessel;
+            CloseFleetManagement();
+            popupDismissed = true;
+        }
+        if (EditingVessel && !ManagementBounds.Contains(p))
+        {
             CloseVesselEditor();
+            popupDismissed = true;
         }
-        if (outside)
-        {
-            if (_expanded && !popupDismissed) _outsidePress = p;
-            // 普通地图点击继续交给原版。带全屏射线遮罩的弹层则消费本次关闭点击。
-            if (!popupDismissed) return;
-        }
+        // 普通地图点击继续交给原版。弹层只消费用于关闭菜单的那一次点击。
+        if (outside && !popupDismissed) return;
         if (popupDismissed) hit = null;
-        else if (_expanded && hit == null && !SearchField.Contains(p)
-            && !(_editor == Editor.Create && Creation.Contains(p)))
-            DeselectFleet();
+        _cardDoublePress = hit is { Kind: Area.Card, Id: not null } && _lastClickKind == Area.Card
+            && _lastClick == hit.Id && Time.unscaledTime - _lastClickTime <= FleetCardDoubleClickInterval;
         _captured = true;
         _pressed = hit;
         _press = p;
         if (hit?.Track is { } track) ScrollTo(track, p, begin: true);
     }
 
-    private bool CanOpenItemMenu => _editor is Editor.None or Editor.Manage;
-
     private void StartRightPress(Vector2 p, Hit? hit)
     {
-        if (!_captured && _context == null && !TypeMenuOpen && !Inside(p)) return;
+        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !Inside(p)) return;
         _rightCaptured = true;
         _rightOrigin = null;
         _rightPress = p;
         if (_captured) { CancelIntention(); return; }
         if (_context != null) { CloseContext(); return; }
+        if (_fleetManagement != null) { CloseFleetManagement(); return; }
         if (TypeMenuOpen) { CloseTypeMenu(); return; }
-        if (CanOpenItemMenu && hit?.Kind == Area.Row)
+        if (_editor == Editor.None && (hit?.Kind == Area.Row || hit is { Kind: Area.Card, Id: not null }))
             _rightOrigin = hit;
     }
 
@@ -284,6 +298,7 @@ internal sealed partial class FleetPanel
 
     private void CancelIntention()
     {
+        _cardDoublePress = false;
         // Esc 或右键取消拖动时，左键可能还按着。只清掉待提交目标，继续持有手势直到松手。
         _pressed = _rightOrigin = null;
         _sorting = false;

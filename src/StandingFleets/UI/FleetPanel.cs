@@ -19,16 +19,21 @@ internal sealed partial class FleetPanel
     private readonly List<string> _checked = new();
     private List<FleetVessel> _unassigned = new();
     private bool _visible, _expanded, _dirty = true, _captured, _dragging;
-    private int _revision = -1, _rowOffset, _cardOffset, _chosenOffset, _releaseFrame = -1;
+    private int _revision = -1, _rowOffset, _chosenOffset, _releaseFrame = -1;
+    private float _cardOffset;
     private string _search = "", _notice = "", _hint = "";
+    private const float DoubleClickInterval = .4f;
+    private const float FleetCardDoubleClickInterval = .15f;
     private Area _lastClickKind;
     private float _lastClickTime;
+    private float? _deselectAt;
+    private bool _cardDoublePress;
     private Vector2 _press;
     private Hit? _pressed;
     private List<string>? _payload;
     private readonly List<Hit> _hits = new();
     private Editor _editor;
-    private enum Editor { None, Create, Manage, Rename, Disband, RenameShip, ScrapShip }
+    private enum Editor { None, Create, RenameShip, ScrapShip }
     private enum Area { Control, Card, Row, Scroll, CreateFleet }
     private sealed record Hit(Rect Bounds, Area Kind, string? Id, Action? Click, ScrollTrack? Track = null);
 
@@ -37,10 +42,10 @@ internal sealed partial class FleetPanel
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
     internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _context != null
-        || EditingVessel || TypeMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
+        || _fleetManagement != null || EditingVessel || TypeMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
     private bool EditingVessel => _editor is Editor.RenameShip or Editor.ScrapShip;
     private bool Inside(Vector2 p) => InsideLayout(p) || (_expanded && TypeMenuContains(p))
-        || (_context != null && _context.Bounds.Contains(p));
+        || (_context != null && _context.Bounds.Contains(p)) || (_fleetManagement?.Bounds.Contains(p) == true);
 
     internal void Show()
     {
@@ -102,6 +107,7 @@ internal sealed partial class FleetPanel
         if (_dirty) Render();
         UpdateMoveMarker();
         PointerInput();
+        FinishCardClick(Time.unscaledTime);
         if (_dirty) Render();
     }
 
@@ -109,17 +115,16 @@ internal sealed partial class FleetPanel
     {
         if (!_visible) return;
         EndMovement();
-        // 原版标签或港口窗口可能在本栏收到松手前切走地图，也要完成该次外部点选。
-        if (_outsidePress is { } outside && !PastDragThreshold(outside, Pointer())) DeselectFleet();
-        _outsidePress = null;
         CancelGesture();
         CloseContext();
+        CloseFleetManagement();
         CloseTypeMenu();
         _rightCaptured = false;
         if (EditingVessel) CloseVesselEditor();
         else if (EditingText) EndTextInput();
         _textWasFocused = false;
         _lastClick = null;
+        _deselectAt = null;
         _visible = false;
         _surface?.SetVisible(false);
     }
@@ -135,7 +140,8 @@ internal sealed partial class FleetPanel
         _unassigned.Clear();
         _expanded = false;
         _editor = Editor.None;
-        _rowOffset = _cardOffset = 0;
+        _rowOffset = 0;
+        _cardOffset = 0;
         ResetVesselFilters();
         _revision = -1;
     }
@@ -147,10 +153,12 @@ internal sealed partial class FleetPanel
         _expanded = true;
         _fleet = id;
         _anchor = _editedShip = _focus = _lastClick = null;
+        _deselectAt = null;
         _scrapReview = null;
         _checked.Clear();
         _rowOffset = 0;
         CloseContext();
+        CloseFleetManagement();
         ResetVesselFilters();
         _search = "";
         if (_surface != null) _surface.Search.text = "";
@@ -180,7 +188,7 @@ internal sealed partial class FleetPanel
         if (!_controller.Create(_surface!.Name.text.Trim(), _checked.ToArray(), out var id, _fleet)) return;
         Select(id);
         var index = _controller.Fleets.ToList().FindIndex(f => f.Id == id);
-        _cardOffset = Math.Max(0, index - VisibleCards + 1);
+        _cardOffset = Math.Clamp(CardContentWidth(index + 1) - (CardEnd - CardStart), 0, MaximumCardOffset);
     }
 
     private Hit? HitAt(Vector2 p)
@@ -194,7 +202,8 @@ internal sealed partial class FleetPanel
     private void Click(Hit hit)
     {
         // 卡片会在第一次单击时重建名册，按类型与持久 ID 识别第二击。
-        bool repeat = _lastClick == hit.Id && _lastClickKind == hit.Kind && Time.unscaledTime - _lastClickTime <= .4f;
+        float now = Time.unscaledTime;
+        bool repeat = _lastClick == hit.Id && _lastClickKind == hit.Kind && now - _lastClickTime <= DoubleClickInterval;
         _lastClick = null;
         if (hit.Kind == Area.Row && hit.Id != null)
         {
@@ -204,20 +213,30 @@ internal sealed partial class FleetPanel
             if (range || toggle) return;
             if (repeat) { _controller.Locate(hit.Id); return; }
         }
-        else if (hit.Kind == Area.Card && hit.Id != null)
+        else if (hit.Kind == Area.Card)
         {
-            if (repeat && CurrentFleet?.Id == hit.Id)
+            if (!_expanded || _fleet != hit.Id) Select(hit.Id);
+            else if (hit.Id == null) { DeselectFleet(); return; }
+            else if (_cardDoublePress)
             {
-                if (CurrentFleet.Flagship is { } flagship) _controller.Locate(flagship);
+                _deselectAt = null;
+                if (CurrentFleet?.Flagship is { } flagship) _controller.Locate(flagship);
                 else _controller.Report("当前舰队没有可定位的旗舰。");
                 return;
             }
-            hit.Click?.Invoke();
+            // 首击松手后给第二次按下留出窗口，确认双击仍需原卡片上松手。
+            else _deselectAt = now + FleetCardDoubleClickInterval;
         }
         else { hit.Click?.Invoke(); return; }
         _lastClick = hit.Id;
         _lastClickKind = hit.Kind;
-        _lastClickTime = Time.unscaledTime;
+        _lastClickTime = now;
+    }
+
+    private void FinishCardClick(float now)
+    {
+        if (_deselectAt is { } at && now > at && !_captured && !_rightCaptured)
+            DeselectFleet();
     }
 
     private void SelectRow(string id, bool range, bool toggle)

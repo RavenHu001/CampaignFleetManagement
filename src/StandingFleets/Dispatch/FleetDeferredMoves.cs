@@ -29,12 +29,18 @@ internal sealed partial class StandingFleetController
     internal bool CancelOrder(string id) => Change(() =>
         _orders.Remove(id) ? "已撤销该舰待令。" : "该舰已没有待令。");
 
+    internal bool HasFleetOrder(StandingFleet fleet) =>
+        fleet.ReturnTarget != null || _orders.Values.Any(order => IsFleetOrder(order, fleet.Id));
+
+    private static bool IsFleetOrder(DeferredMove order, string fleetId) =>
+        (order.WholeFleet || order.RepairReturn) && order.FleetId == fleetId;
+
     internal bool CancelFleetOrder(string fleetId) => Change(() =>
     {
         var fleet = _roster.Find(fleetId) ?? throw new InvalidOperationException("舰队已解散。");
         fleet.ReturnTarget = null;
         foreach (var (id, order) in _orders.ToArray())
-            if ((order.WholeFleet || order.RepairReturn) && order.FleetId == fleetId) _orders.Remove(id);
+            if (IsFleetOrder(order, fleetId)) _orders.Remove(id);
         return "已撤销整队目标及其待令。";
     });
 

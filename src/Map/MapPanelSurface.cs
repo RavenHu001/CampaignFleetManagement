@@ -26,6 +26,8 @@ internal class MapPanelSurface
     private readonly TMP_FontAsset _font;
     private readonly System.Collections.Generic.List<Tile> _tiles = new();
     private int _used;
+    private RectTransform? _clipRoot;
+    private Rect? _clipBounds;
     internal readonly TMP_InputField Search;
 
     // 菜单临时收起时保留已分配的行控件。只有第一次打开和超过上次使用量时才创建 Unity 对象。
@@ -34,6 +36,7 @@ internal class MapPanelSurface
         internal readonly RectTransform Rect;
         internal readonly Image Background;
         internal TextMeshProUGUI? Label;
+        internal bool Clipped;
 
         internal Tile(RectTransform rect)
         {
@@ -166,7 +169,25 @@ internal class MapPanelSurface
         field.gameObject.SetActive(true);
     }
 
-    internal void Begin() => _used = 0;
+    internal void Begin()
+    {
+        _used = 0;
+        _clipBounds = null;
+    }
+
+    internal void BeginClip(Rect bounds)
+    {
+        if (!_clipRoot)
+        {
+            _clipRoot = Child(_root, "PanelViewport");
+            _clipRoot.gameObject.AddComponent<RectMask2D>();
+        }
+        _clipBounds = bounds;
+        Place(_clipRoot!, bounds);
+        _clipRoot!.SetAsLastSibling();
+    }
+
+    internal void EndClip() => _clipBounds = null;
 
     internal void Frame(Rect bounds)
     {
@@ -214,9 +235,18 @@ internal class MapPanelSurface
             _tiles.Add(new Tile(rect));
         }
         var tile = _tiles[_used++];
+        if (tile.Clipped != _clipBounds.HasValue)
+        {
+            tile.Clipped = _clipBounds.HasValue;
+            tile.Rect.SetParent(tile.Clipped ? _clipRoot! : _root, false);
+        }
         tile.Rect.gameObject.SetActive(true);
         tile.Rect.SetAsLastSibling();
-        Place(tile.Rect, area);
+        // 调用方始终用画布坐标。裁切区域内保留卡片原始布局，只把坐标转换到视口。
+        if (_clipBounds is { } clip)
+            Place(tile.Rect, new Rect((area.x - clip.x) * Width / clip.width, (area.y - clip.y) * Height / clip.height,
+                area.width * Width / clip.width, area.height * Height / clip.height));
+        else Place(tile.Rect, area);
         tile.Background.color = background;
         tile.Background.raycastTarget = raycast;
         // 描边、复选框和状态条只用 Image。某个复用槽首次承载文字时才分配字网格与裁剪器。
