@@ -42,9 +42,10 @@ internal sealed partial class FleetPanel
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
     internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _context != null
-        || _fleetManagement != null || EditingVessel || TypeMenuOpen || RoleMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
+        || _fleetManagement != null || EditingVessel || TypeMenuOpen || RoleMenuOpen || _sortMenuOpen
+        || _releaseFrame == Time.frameCount || Inside(Pointer()));
     private bool EditingVessel => _editor is Editor.RenameShip or Editor.ScrapShip;
-    private bool Inside(Vector2 p) => InsideLayout(p) || (_expanded && TypeMenuContains(p))
+    private bool Inside(Vector2 p) => InsideLayout(p) || (_expanded && (TypeMenuContains(p) || SortMenuContains(p)))
         || (_context != null && _context.Bounds.Contains(p)) || (_fleetManagement?.Bounds.Contains(p) == true)
         || (RoleMenuOpen && RoleBounds.Contains(p));
 
@@ -67,6 +68,7 @@ internal sealed partial class FleetPanel
         if (_revision != _controller.Revision)
         {
             _revision = _controller.Revision;
+            _rosterView = null;
             // 右键命令绑定打开时的职务和勾选；编制变化后应重新选取。拖动允许舰况刷新，
             // 只有拖动成员消失或其原归属已改变才取消手势。
             CloseContext();
@@ -122,6 +124,7 @@ internal sealed partial class FleetPanel
         CloseContext();
         CloseFleetManagement();
         CloseTypeMenu();
+        CloseSortMenu();
         CloseRoleMenu();
         _roleSummaryScope = null;
         _rightCaptured = false;
@@ -143,6 +146,8 @@ internal sealed partial class FleetPanel
         _scrapReview = null;
         _checked.Clear();
         _unassigned.Clear();
+        _rosterView = null;
+        _rosterSort = default;
         _expanded = false;
         _editor = Editor.None;
         _rowOffset = 0;
@@ -165,6 +170,7 @@ internal sealed partial class FleetPanel
         CloseContext();
         CloseFleetManagement();
         CloseRoleMenu();
+        CloseSortMenu();
         ResetVesselFilters();
         _search = "";
         if (_surface != null) _surface.Search.text = "";

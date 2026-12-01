@@ -85,7 +85,8 @@ internal sealed partial class ConstructionPanel
 
         ui.Frame(_panel);
         float x = _panel.x + 10, y = _panel.y, w = _panel.width - 20;
-        ui.Draw(new Rect(x, y + 5, w - 44, 32), Panel, Text("在建舰", "Ships under construction"), 19, bold: true);
+        var sortButton = new Rect(x + w - 161, y + 6, 120, 29);
+        ui.Draw(new Rect(x, y + 5, sortButton.x - x - 6, 32), Panel, Text("在建舰", "Ships under construction"), 19, bold: true);
         Button("close", new Rect(x + w - 35, y + 6, 35, 29), "×", Toggle);
         if (_scrap != null)
         {
@@ -94,6 +95,7 @@ internal sealed partial class ConstructionPanel
             ui.End();
             return;
         }
+        Button("sort", sortButton, _rosterSort.ButtonLabel, ToggleSortMenu, _sortMenuOpen, !HasOrder && !HasAction);
         float filterWidth = (w - 12) / 3;
         var typeBounds = new Rect(x, y + 75, filterWidth, 27);
         Button("types", typeBounds, TypeLabel(), ToggleTypes, _typeMenu || _type.Length != 0, !HasOrder);
@@ -113,8 +115,9 @@ internal sealed partial class ConstructionPanel
         DrawFooter(x, _panel.yMax - 62, w);
         if (_typeMenu) DrawTypes(typeBounds);
         DrawVesselMenu();
-        ui.Search.interactable = !HasOrder && !HasAction;
+        ui.Search.interactable = !HasOrder && !HasAction && !_sortMenuOpen;
         ui.Input(ui.Search, new Rect(x, y + 39, w, 29));
+        DrawSortMenu(sortButton);
         DrawRenameOverlay();
         ui.End();
     }
@@ -262,6 +265,12 @@ internal sealed partial class ConstructionPanel
         var inside = Inside(pointer);
         var hit = HitAt(pointer);
         if (HandleRightPointer(pointer, screenPoint, hit, inside)) return;
+        if (Input.GetMouseButtonDown(0) && _sortMenuOpen && !_sortMenuBounds.Contains(pointer) && hit?.Key != "sort")
+        {
+            CloseSortMenu();
+            _press = new Press(null, screenPoint, 0);
+            return;
+        }
         var dismissBounds = _menu?.Bounds ?? (_renameId != null ? RenameBounds : (Rect?)null);
         if (Input.GetMouseButtonDown(0) && dismissBounds is { } bounds && !bounds.Contains(pointer))
         {
@@ -287,7 +296,7 @@ internal sealed partial class ConstructionPanel
             // 超过阈值后撤销按钮命中，仍接管鼠标直至松手。拖出再回到确认键也不会提交。
             if (_press is { Hit: not null } captured && FleetPanelInput.PastDragThreshold(captured.ScreenPoint, screenPoint))
                 _press = captured with { Hit = null };
-            if (wheel != 0 && _open && _menu == null && _panel.Contains(pointer))
+            if (wheel != 0 && _open && !_sortMenuOpen && _menu == null && _panel.Contains(pointer))
             {
                 int step = wheel > 0 ? -1 : 1;
                 if (_scrap != null) SetScrapOffset(_scrapOffset + step);
@@ -313,10 +322,11 @@ internal sealed partial class ConstructionPanel
 
     private bool HandleRightPointer(Vector2 pointer, Vector2 screenPoint, Hit? hit, bool inside)
     {
-        if (Input.GetMouseButtonDown(1) && (inside || _menu != null) && _press == null)
+        if (Input.GetMouseButtonDown(1) && (inside || _menu != null || _sortMenuOpen) && _press == null)
         {
             _rightCaptured = true;
-            _rightPress = !HasOrder && !EditingAction && hit?.VesselId != null ? new Press(hit, screenPoint, 0) : null;
+            _rightPress = !HasOrder && !EditingAction && !_sortMenuOpen && hit?.VesselId != null ? new Press(hit, screenPoint, 0) : null;
+            CloseSortMenu();
             if (_menu != null) CloseActions();
         }
         if (!_rightCaptured) return false;

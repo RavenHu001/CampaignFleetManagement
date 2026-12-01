@@ -7,7 +7,11 @@ namespace CampaignFleetManagement;
 
 /// <summary>当前战役的一行舰况。只有 Id 参与名册归属，其余字段每次从游戏重读。</summary>
 internal sealed record FleetVessel(string Id, bool IsSubmarine, string Name, string Type, string Design,
-    string Location, string Damage, string Ammo, string Fuel, string Crew, float Cost, bool Available, float Tonnage, bool InPort, bool CanMothball, bool CanActivate);
+    string Location, string Damage, string Ammo, string Fuel, string Crew, float Cost, bool Available, float Tonnage,
+    bool InPort, bool AtSea, FleetRole? CurrentRole, bool CanMothball, bool CanActivate, FleetVesselSortData SortData);
+
+internal readonly record struct FleetVesselSortData(string? Port, string? Area, VesselEntity.Status Status,
+    float? Damage, float? Ammo, float? Fuel, float? Crew, (float? HullStrength, float? Stealth, float? Attack) Submarine);
 
 internal sealed class VesselCatalog
 {
@@ -24,6 +28,8 @@ internal sealed class VesselCatalog
         // 两类名册和科技额度全部读完后才发布。加载途中任何互操作调用失败时，
         // 调用方可稍后重试；部分读到的集合绝不能被当成沉没或永久离队的证明。
         var vessels = new Dictionary<string, FleetVessel>(StringComparer.Ordinal);
+        var data = CampaignController.Instance?.CampaignData;
+        var seaRoles = new Dictionary<string, (FleetRole Role, HashSet<IntPtr> Members)?>(StringComparer.Ordinal);
         var surfaceLimit = player.GetShipsMaxCrewForTaskForce();
         var subLimit = player.GetSubsMaxGroupSize();
         foreach (var ship in CampaignVessels.ReadNative(player.fleetAll))
@@ -34,7 +40,7 @@ internal sealed class VesselCatalog
             var total = ship.GetTotalCrew();
             // 原版特遣舰队合并对各舰满编人数求和。船员损失只改变舰况中的现员。
             var row = MakeRow(ship, false, ship.shipType?.nameUi, ship.design ? ship.design.vesselName : null,
-                ReadAmmo(ship), ship.GetShipCrew(total), total, total);
+                ReadAmmo(ship), ship.GetShipCrew(total), total, total, ReadRole(ship, false));
             vessels.Add(row.Id, row);
         }
 
@@ -44,14 +50,46 @@ internal sealed class VesselCatalog
                 continue;
 
             // 潜艇每艇占一个名额。原版没有已核实的逐艇剩余弹药读数，保持缺项。
-            var row = MakeRow(submarine, true, "SS", submarine.Type?.nameUi, Unknown,
-                submarine.GetCurrentCrew(), submarine.GetTotalCrew(), 1);
+            var row = MakeRow(submarine, true, "SS", submarine.Type?.nameUi, null,
+                submarine.GetCurrentCrew(), submarine.GetTotalCrew(), 1, ReadRole(submarine, true));
             vessels.Add(row.Id, row);
         }
 
         SurfaceLimit = surfaceLimit;
         SubLimit = subLimit;
         Vessels = vessels;
+
+        FleetRole? ReadRole(VesselEntity vessel, bool submarine)
+        {
+            if (!vessel.IsInSea)
+                return IsInPort(vessel) ? new FleetRole(submarine, vessel.GetRoleIndex()) : null;
+
+            // 海上按原版编队职责显示。每次刷新只读一次各编队及其成员身份，避免逐行查询原版编队。
+            var groupId = vessel.SeaGroupId;
+            string key = groupId.ToString();
+            if (!seaRoles.TryGetValue(key, out var entry))
+            {
+                var group = data?.GetTaskForce(groupId);
+                if (group != null && group.Controller?.Pointer == player.Pointer
+                    && group.Id.Equals(groupId) && group.Vessels is { Count: > 0 } members)
+                {
+                    var type = group.GetVesselType();
+                    if (type is VesselEntity.VesselType.Ship or VesselEntity.VesselType.Submarine)
+                    {
+                        var pointers = new HashSet<IntPtr>();
+                        for (int i = 0; i < members.Count; i++)
+                        {
+                            var member = members[i];
+                            if (member) pointers.Add(member.Pointer);
+                        }
+                        entry = (new FleetRole(type == VesselEntity.VesselType.Submarine, group.RoleIndex), pointers);
+                    }
+                }
+                seaRoles.Add(key, entry);
+            }
+            return entry is { } found && found.Role.Submarine == submarine && found.Members.Contains(vessel.Pointer)
+                ? found.Role : null;
+        }
     }
 
     internal static bool IsOwnedInService(VesselEntity vessel, Player player)
@@ -67,29 +105,38 @@ internal sealed class VesselCatalog
     internal static bool IsInPort(VesselEntity vessel) => !vessel.IsInSea && vessel.PortLocation;
 
     private static FleetVessel MakeRow(VesselEntity vessel, bool submarine, string? type, string? design,
-        string ammo, float currentCrew, float totalCrew, float cost)
+        float? ammo, float currentCrew, float totalCrew, float cost, FleetRole? role)
     {
         var id = vessel.id.ToString();
         if (id == Guid.Empty.ToString() || !float.IsFinite(cost) || cost <= 0)
             throw new InvalidOperationException($"舰艇身份或编制占用尚未就绪（{id}）。");
-        var location = vessel.IsInSea ? (vessel.location?.Name ?? "海上") : (vessel.PortLocation?.Name ?? Unknown);
-        var available = vessel.status is VesselEntity.Status.Normal or VesselEntity.Status.InSea;
+        bool atSea = vessel.IsInSea;
+        string? port = atSea ? null : vessel.PortLocation?.Name;
+        string? area = atSea ? vessel.location?.Name : null;
+        var status = vessel.status;
+        var location = atSea ? area ?? "海上" : port ?? Unknown;
+        var available = status is VesselEntity.Status.Normal or VesselEntity.Status.InSea;
         if (!available)
             location += " · " + Ui.VesselStatusToString(vessel, true);
         // 原版 HP 用 0～100 表示，GetFuelText 自带百分比或本地化的低油提示。
-        var damage = $"{Math.Clamp(100f - vessel.HP, 0f, 100f):F0}%";
+        var damage = RosterSort.Finite(100f - vessel.HP);
+        var submarineStats = submarine && vessel.TryCast<Submarine>() is { } sub
+            ? (RosterSort.Finite(sub.HullStrength()), RosterSort.Finite(sub.Stealth()), RosterSort.Finite(sub.Attack())) : default;
+        var sortData = new FleetVesselSortData(port, area, status, damage, ammo, RosterSort.Finite(vessel.Fuel),
+            RosterSort.Finite(currentCrew), submarineStats);
+        string damageText = damage is { } d ? $"{Math.Clamp(d, 0f, 100f):F0}%" : Unknown;
         return new FleetVessel(id, submarine, vessel.vesselName, type ?? Unknown, design ?? Unknown, location,
-            damage, ammo, vessel.GetFuelText(), $"{currentCrew:F0}/{totalCrew:F0}", cost, available,
-            vessel.Tonnage(), IsInPort(vessel), currentCrew > 0,
-            Mathf.RoundToInt(currentCrew) < Mathf.RoundToInt(totalCrew));
+            damageText, ammo is { } percent ? $"{percent:F0}%" : Unknown, vessel.GetFuelText(),
+            $"{currentCrew:F0}/{totalCrew:F0}", cost, available, vessel.Tonnage(), IsInPort(vessel), atSea, role,
+            currentCrew > 0, Mathf.RoundToInt(currentCrew) < Mathf.RoundToInt(totalCrew), sortData);
     }
 
-    private static string ReadAmmo(Ship ship)
+    private static float? ReadAmmo(Ship ship)
     {
         var ammo = ship.ammo;
         var capacities = ship.ammoTotal;
         if (ammo == null || capacities == null || ammo.Count == 0)
-            return Unknown;
+            return null;
 
         // RefreshShipUI 按部件取 Ammo.All / ammoTotal[part]，对各部件余量比例取平均。
         // 不同武器弹库大小相差悬殊；用全舰总发数相除会改变原版舰队页的结果。
@@ -99,10 +146,10 @@ internal sealed class VesselCatalog
         {
             var part = parts.Current;
             if (part.Value == null || !capacities.TryGetValue(part.Key, out var capacity) || capacity <= 0)
-                return Unknown;
+                return null;
             sum += (float)part.Value.All / capacity;
         }
-        return $"{100f * (float)(sum / ammo.Count):F0}%";
+        return RosterSort.Finite(100f * (float)(sum / ammo.Count));
     }
 
     // 点击时重新解析当前玩家的原生舰艇，避免同名或已除籍的船成为命令目标。

@@ -37,9 +37,9 @@ internal sealed partial class ConstructionPanel
         && (ui.Search.isFocused || (_renameInput && _renameInput!.isFocused)) && CanUseMap();
     internal bool EscapeConsumed => _escapeFrame == Time.frameCount;
     internal bool HasEscapeInteraction => _visible && _open
-        && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _press != null || _rightCaptured);
+        && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _sortMenuOpen || _press != null || _rightCaptured);
     internal bool OwnsPointer => _visible && CanUseMap() && (_press != null || _rightCaptured
-        || _menu != null || _renameId != null || _releaseFrame == Time.frameCount || Inside(Pointer()));
+        || _menu != null || _renameId != null || _sortMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
 
     private bool CanUseMap()
     {
@@ -68,6 +68,7 @@ internal sealed partial class ConstructionPanel
             if (HasOrder) _status = "";
             CancelPicking();
             CloseActions();
+            CloseSortMenu();
             _nextRefresh = 0;
             _context = context;
         }
@@ -133,13 +134,14 @@ internal sealed partial class ConstructionPanel
     private void ApplyFilters(bool resetScroll = true)
     {
         var query = _search.Trim();
-        _filtered = _rows.Where(row => (_type.Length == 0 || (_type == "*" ? !row.Submarine
+        var filtered = _rows.Where(row => (_type.Length == 0 || (_type == "*" ? !row.Submarine
                 : row.Type.Equals(_type, StringComparison.OrdinalIgnoreCase)))
             && (_portFilter == 0 || (_portFilter == 1) == (row.PortId == null))
             && (_buildFilter == 0 || (_buildFilter == 2) == row.Paused)
             && (query.Length == 0 || Matches(row.Name, query) || Matches(row.Design, query)
                 || Matches(row.Type, query) || Matches(row.PortName, query)
-                || Matches(CampaignVessels.TypeName(row.Type), query))).ToArray();
+                || Matches(CampaignVessels.TypeName(row.Type), query)));
+        _filtered = _rosterSort.Apply(filtered, SortValue, static row => row.Name, static row => row.Id).ToArray();
         // 多选可以跨滚动区间。滤掉或移除的舰艇退出选区，并释放 Shift 锚点和潜艇发起艇焦点。
         var visibleIds = _filtered.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
         _selected.RemoveAll(id => !visibleIds.Contains(id));
@@ -166,6 +168,7 @@ internal sealed partial class ConstructionPanel
         _open = !_open;
         _status = "";
         _typeMenu = false;
+        CloseSortMenu();
         if (_open) _nextRefresh = 0;
         else
         {
@@ -200,6 +203,7 @@ internal sealed partial class ConstructionPanel
             {
                 _surface!.Search.DeactivateInputField();
                 _typeMenu = false;
+                CloseSortMenu();
                 _order = assignment;
                 _status = Text("点击高亮港旗预览完工港。", "Click a highlighted flag to preview the port.");
                 _mod.StandingFleets?.HideIfMapBlocked();
@@ -280,6 +284,7 @@ internal sealed partial class ConstructionPanel
         if (HasOrder) CancelFromPanel();
         else if (HasAction) CloseActions();
         else if (_typeMenu) _typeMenu = false;
+        else if (_sortMenuOpen) CloseSortMenu();
         else if (EditingText || _wasEditing) _surface!.Search.DeactivateInputField();
         else if (_press == null && !_rightCaptured) Toggle();
         _press = null;
@@ -301,6 +306,7 @@ internal sealed partial class ConstructionPanel
         if (HasOrder) _status = "";
         CancelPicking();
         CloseActions();
+        CloseSortMenu();
         _visible = _wasEditing = _typeMenu = _rightCaptured = false;
         _press = null;
         _rightPress = null;
@@ -319,6 +325,7 @@ internal sealed partial class ConstructionPanel
         _surface = null;
         _renameInput = null;
         _open = false;
+        _rosterSort = default;
         _context = default;
         _offset = _typeOffset = _portFilter = _buildFilter = 0;
         _escapeFrame = _releaseFrame = -1;

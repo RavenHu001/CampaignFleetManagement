@@ -10,12 +10,14 @@ internal sealed partial class FleetPanel
 {
     // 底栏位于战报与下一回合按钮之间。信息行上方留给地图接收点击。
     private static readonly Rect Dock = new(418, 963, 1142, 108);
-    private static readonly Rect ManageButton = new(305, 338, 69, 31);
-    private static readonly Rect SearchField = new(23, 376, 189, 28);
-    private static readonly Rect RenameField = new(37, 445, 323, 34);
-    private static readonly Rect Roster = new(18, 332, 362, 418);
+    private static readonly Rect Roster = new(18, 332, 496, 418);
     private static readonly Rect RosterScroll = new(Roster.x + 10, 409, 12, 289);
-    private static readonly Rect Creation = new(386, 332, 317, 418);
+    private static readonly Rect Creation = new(Roster.xMax + 6, Roster.y, 317, Roster.height);
+    private static Rect ManageButton => new(Roster.xMax - 75, 338, 69, 31);
+    private static Rect PortFilterButton => new(Roster.xMax - 84, 376, 78, 28);
+    private static Rect TypeFilterButton => new(PortFilterButton.x - 79, 376, 74, 28);
+    private static Rect SearchField => new(Roster.x + 5, 376, TypeFilterButton.x - Roster.x - 10, 28);
+    private static Rect CreationNameField => new(Creation.x + 8, 375, Creation.width - 16, 35);
     private const int VisibleRows = 4;
     private const float CardStart = 484, CardEnd = 1359, CardWidth = 197, CardGap = 6;
     private const float CardStride = CardWidth + CardGap, CardY = 975, FullCardHeight = 85;
@@ -26,7 +28,7 @@ internal sealed partial class FleetPanel
 
     private static readonly Rect InfoStrip = new(418, 922, 1142, 37);
     private int ScrapVisibleRows => Math.Clamp(_scrapReview?.Ids.Length ?? 0, 1, 7);
-    private Rect ManagementBounds => new(28, 411, 341, _editor switch
+    private Rect ManagementBounds => new(Roster.x + 10, 411, Roster.width - 20, _editor switch
     {
         Editor.RenameShip => 122,
         Editor.ScrapShip => 82 + ScrapVisibleRows * 29,
@@ -65,16 +67,20 @@ internal sealed partial class FleetPanel
             DrawRoster(fleet);
             DrawActions(fleet);
             if (_editor == Editor.Create) DrawCreation();
-            ui.Search.interactable = !EditingVessel && _fleetManagement == null;
+            ui.Search.interactable = !EditingVessel && _fleetManagement == null && !_sortMenuOpen;
             ui.Input(ui.Search, SearchField);
         }
         else ui.Search.gameObject.SetActive(false);
         if (_expanded && _editor == Editor.Create)
-            ui.Input(ui.Name, new Rect(394, 375, 301, 35));
+            ui.Input(ui.Name, CreationNameField);
         else if (_expanded && _editor == Editor.RenameShip)
-            ui.Input(ui.Name, RenameField);
+        {
+            var bounds = ManagementBounds;
+            ui.Input(ui.Name, new Rect(bounds.x + 9, bounds.y + 34, bounds.width - 18, 34));
+        }
         else if (_fleetManagement?.Step != FleetManagementStep.Rename) ui.Name.gameObject.SetActive(false);
         DrawVesselTypeOptions();
+        DrawRosterSortMenu(fleet);
         DrawContextMenu();
         DrawFleetManagement();
         DrawRoleMenu();
@@ -151,7 +157,10 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         ui.Frame(Roster);
-        ui.Draw(new Rect(28, 337, 245, 35), Panel, fleet?.Name ?? "未编组舰艇", 19, ink: Ink, bold: true);
+        float titleX = Roster.x + 10;
+        ui.Draw(new Rect(titleX, 337, SortButton.x - titleX - 6, 35), Panel, fleet?.Name ?? "未编组舰艇", 19, ink: Ink, bold: true);
+        var sort = EffectiveSort(fleet);
+        Control(SortButton, sort.ButtonLabel, ToggleSortMenu, _sortMenuOpen, enabled: !EditingVessel, id: "sort");
         if (fleet != null)
             Control(ManageButton, "管理", () =>
             {
@@ -159,7 +168,7 @@ internal sealed partial class FleetPanel
                 else OpenFleetManagement(fleet.Id);
             }, active: _fleetManagement is { OnCard: false });
 
-        DrawPortFilter(new Rect(296, 376, 78, 28));
+        DrawPortFilter(PortFilterButton);
 
         // 编制顺序由名册保存；未编组舰按位置排列，方便同时在不同港口挑船。
         // 筛选、翻页只影响可见行。勾选按真实舰艇 GUID 保留，重名舰和同级舰互不干扰。
@@ -167,15 +176,15 @@ internal sealed partial class FleetPanel
         IEnumerable<FleetVessel> source = fleet == null
             ? _unassigned
             : fleet.Members.Where(catalog.ContainsKey).Select(id => catalog[id]);
-        DrawVesselTypeFilter(new Rect(217, 376, 74, 28), source);
-        var rows = _filteredRows = source.Where(MatchesVessel).ToList();
+        DrawVesselTypeFilter(TypeFilterButton, source);
+        var rows = SortedRoster(source, sort);
         _rowOffset = Math.Clamp(_rowOffset, 0, Math.Max(0, rows.Count - VisibleRows));
         float contentLeft = Roster.x + 10;
         float rowLeft = rows.Count > VisibleRows ? RosterScroll.xMax + 5 : contentLeft;
         float rowRight = Roster.xMax - 10;
         for (int i = 0; i < VisibleRows && _rowOffset + i < rows.Count; i++)
             DrawRow(rows[_rowOffset + i], fleet, new Rect(rowLeft, RosterScroll.y + 73 * i, rowRight - rowLeft, 69));
-        if (rows.Count == 0) ui.Draw(new Rect(24, 414, 350, 43), Panel, "当前列表中没有符合条件的舰艇。", 15);
+        if (rows.Count == 0) ui.Draw(new Rect(Roster.x + 6, 414, Roster.width - 12, 43), Panel, "当前列表中没有符合条件的舰艇。", 15);
         ui.Draw(new Rect(contentLeft, 704, Roster.width - 20, 1), Line, raycast: false);
         string count = rows.Count == 0 ? "0 艘" : $"{_rowOffset + 1}–{Math.Min(rows.Count, _rowOffset + VisibleRows)} / {rows.Count} 艘";
         var clear = new Rect(rowRight - 78, 710, 78, 28);
@@ -265,29 +274,46 @@ internal sealed partial class FleetPanel
         ui.Draw(row, color);
         if (_focus == v.Id || check)
             ui.Draw(new Rect(row.x, row.y, 3, row.height), check ? Accent : Muted, raycast: false);
-        string role = fleet?.Flagship == v.Id ? (v.IsSubmarine ? "指挥艇" : "旗舰") : "";
-        float nameX = left;
-        if (role.Length > 0)
+        bool hasClass = !string.IsNullOrWhiteSpace(v.Design) && v.Design != "—";
+        string title = hasClass ? v.Design : v.Name;
+        string flagship = fleet?.Flagship == v.Id ? (v.IsSubmarine ? "指挥艇" : "旗舰") : "";
+        float titleX = left;
+        if (flagship.Length > 0)
         {
-            var badgeWidth = role.Length == 3 ? 54 : 41;
-            ui.Draw(new Rect(nameX, y + 4, badgeWidth, 22), OfficerBackground, role, 13, true, ink: Officer, bold: true);
-            nameX += badgeWidth + 3;
+            var badgeWidth = flagship.Length == 3 ? 54 : 41;
+            ui.Draw(new Rect(titleX, y + 4, badgeWidth, 22), OfficerBackground, flagship, 13, true, ink: Officer, bold: true);
+            titleX += badgeWidth + 3;
         }
-        // 舰种固定在右端；名称可在自己的范围内收缩，始终为舰种和旗舰徽标保留位置。
-        var type = new Rect(right - 51, y + 4, 51, 22);
-        ui.Draw(new Rect(nameX, y, type.x - nameX - 3, 27), color, v.Name, 17, ink: Ink, bold: true);
+        // 级名占首行，港口状态与职责使用固定右列。
+        const float statusWidth = 108;
+        float statusX = right - statusWidth;
+        var type = new Rect(statusX - 47, y + 4, 42, 22);
+        ui.Draw(new Rect(titleX, y, type.x - titleX - 3, 27), color, title, 17, ink: Ink, bold: true);
         ui.Draw(type, color, v.Type, 14, true, ink: Muted);
+        ui.Draw(new Rect(statusX, y + 4, statusWidth, 21), v.InPort ? Active : ControlFill,
+            v.InPort ? "在港" : v.AtSea ? "海上" : "不在港", 14, true, ink: v.InPort ? Accent : Ink, bold: true);
+        ui.Draw(new Rect(statusX, y + 27, statusWidth, 20), Panel,
+            v.CurrentRole?.Name ?? "职责待核对", 14, true, ink: v.CurrentRole.HasValue ? Ink : Muted);
         string voyage = fleet != null && fleet.Voyages.TryGetValue(v.Id, out var order)
             ? _controller.VoyageStatus(v.Id, order) + " · " : "";
         var pending = _controller.OrderFor(v.Id);
-        string detail = pending == null ? $"{voyage}{v.Design} · {v.Location}"
-            : $"{(pending.NeedsNewOrder ? "需改令" : pending.RepairReturn ? "修后归队" : "待执行")} · {DestinationName(pending.Destination)} · {pending.Reason}";
-        ui.Draw(new Rect(left, y + 26, right - left, 20), color, detail, 14, ink: Muted);
+        string detail = pending == null ? voyage + v.Location
+            : $"{(pending.NeedsNewOrder ? "需改令" : pending.RepairReturn ? "修后归队" : "待执行")} → {DestinationName(pending.Destination)} · {pending.Reason}";
+        float detailRight = statusX - 5, detailX = left;
+        if (!title.Equals(v.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            // 舰名和位置分别裁切，待令只占位置栏。舰名给更宽的固定空间，便于区分同级舰。
+            float nameWidth = (detailRight - left) * .62f;
+            ui.Draw(new Rect(left, y + 26, nameWidth, 20), color, v.Name, 14, ink: Ink);
+            detailX += nameWidth + 4;
+        }
+        ui.Draw(new Rect(detailX, y + 26, detailRight - detailX, 20), color, detail, 14, ink: Muted);
         var damageInk = v.Damage.EndsWith('%') && v.Damage != "0%" ? Officer : Ink;
-        ui.Draw(new Rect(left, y+48, 80, 22), color, $"舰损 {v.Damage}", 13, ink: damageInk);
-        ui.Draw(new Rect(left + 80, y+48, 72, 22), color, $"弹药 {v.Ammo}", 13, ink: v.Ammo == "—" ? Muted : Ink);
-        ui.Draw(new Rect(left + 152, y+48, 69, 22), color, $"燃料 {v.Fuel}", 13);
-        ui.Draw(new Rect(left + 221, y+48, right - left - 221, 22), color, $"船员 {v.Crew}", 13);
+        float statWidth = (right - left) / 4;
+        ui.Draw(new Rect(left, y + 48, statWidth, 21), color, $"舰损 {v.Damage}", 13, ink: damageInk);
+        ui.Draw(new Rect(left + statWidth, y + 48, statWidth, 21), color, $"弹药 {v.Ammo}", 13, ink: v.Ammo == "—" ? Muted : Ink);
+        ui.Draw(new Rect(left + statWidth * 2, y + 48, statWidth, 21), color, $"燃料 {v.Fuel}", 13);
+        ui.Draw(new Rect(left + statWidth * 3, y + 48, statWidth, 21), color, $"船员 {v.Crew}", 13);
         _hits.Add(new Hit(row, Area.Row, v.Id, null));
     }
 
@@ -295,8 +321,9 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         ui.Frame(Creation);
-        ui.Draw(new Rect(393, 337, 299, 33), Panel, "新建舰队", 19, bold: true);
-        ui.Draw(new Rect(394, 413, 300, 34), Panel, $"已选 {_checked.Count} 艘 · {SelectedCapacity()}", 15);
+        float x = CreationNameField.x, width = CreationNameField.width;
+        ui.Draw(new Rect(x, 337, width, 33), Panel, "新建舰队", 19, bold: true);
+        ui.Draw(new Rect(x, 413, width, 34), Panel, $"已选 {_checked.Count} 艘 · {SelectedCapacity()}", 15);
         // 右栏只列已经勾选的舰。左栏更换筛选/搜索/页码时，仍可核对和移出其他港口的成员。
         const int pageSize = 6;
         _chosenOffset = Math.Clamp(_chosenOffset, 0, Math.Max(0, _checked.Count - pageSize));
@@ -305,12 +332,12 @@ internal sealed partial class FleetPanel
             var id = _checked[_chosenOffset + i];
             if (!_controller.Catalog.Vessels.TryGetValue(id, out var ship)) continue;
             int y = 451 + i * 34;
-            ui.Draw(new Rect(394, y, 245, 31), Cell, $"{ship.Name} · {ship.Location}", 14);
-            Control(new Rect(642, y, 39, 31), "×", () => _checked.Remove(id));
+            ui.Draw(new Rect(x, y, 245, 31), Cell, $"{ship.Name} · {ship.Location}", 14);
+            Control(new Rect(x + 248, y, 39, 31), "×", () => _checked.Remove(id));
         }
-        DrawScrollbar(new Rect(686, 451, 13, 201), _checked.Count, pageSize, _chosenOffset, offset => _chosenOffset = offset);
-        Control(new Rect(394, 704, 201, 35), "确认建队", CreateFleet, active: true);
-        Control(new Rect(601, 704, 93, 35), "取消", () => _editor = Editor.None);
+        DrawScrollbar(new Rect(x + 292, 451, 13, 201), _checked.Count, pageSize, _chosenOffset, offset => _chosenOffset = offset);
+        Control(new Rect(x, 704, width - 100, 35), "确认建队", CreateFleet, active: true);
+        Control(new Rect(x + width - 94, 704, 94, 35), "取消", () => _editor = Editor.None);
     }
 
     private void DrawActions(StandingFleet? fleet)

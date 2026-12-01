@@ -54,6 +54,17 @@ internal readonly record struct FleetRole(bool Submarine, int Index)
 
 internal readonly record struct FleetRoleMember(string Id, int Role);
 
+// 同一个原版职责值可以出现在港内、海上两区。位置是命令范围的一部分。
+internal readonly record struct FleetRoleAction(bool AtSea, FleetRole Role)
+{
+    internal string Area => AtSea ? "海上" : "在港";
+
+    internal bool Includes(FleetRoleTarget target) => target.AtSea == AtSea && target.Submarine == Role.Submarine
+        && (AtSea || target.PortId != null);
+
+    internal bool AppliesTo(FleetRoleTarget target) => Includes(target) && target.Allows(Role);
+}
+
 // 海上目标包含完整编队成员，SelectedCount 则只数这次选中的成员。
 internal sealed record FleetRoleTarget(string Id, string Name, string? PortId, bool AtSea, bool Submarine,
     FleetRole? Current, FleetRoleMember[] Members, int SelectedCount, int[] Options, string? Blocked)
@@ -72,14 +83,28 @@ internal sealed record FleetRolePreview(FleetCommandScope Scope, FleetRoleTarget
     {
         get
         {
-            var roles = Targets.Select(t => t.Current).Distinct().ToArray();
-            if (roles.Count(role => role.HasValue) > 1) return "混合";
-            return roles.Length == 1 && roles[0] is { } current ? current.Name : "待核对";
+            var port = Targets.Where(target => target.PortId != null).ToArray();
+            var sea = Targets.Where(target => target.AtSea).ToArray();
+            if (port.Length > 0 && sea.Length > 0)
+                return $"港 {DescribeRoles(port)} / 海 {DescribeRoles(sea)}";
+            return DescribeRoles(Targets);
         }
     }
 
-    internal bool SamePreview(FleetRolePreview other) => Scope.SameSelection(other.Scope)
-        && Targets.Length == other.Targets.Length && Targets.Zip(other.Targets).All(pair => pair.First.SameTarget(pair.Second));
+    internal static string DescribeRoles(IEnumerable<FleetRoleTarget> targets)
+    {
+        var roles = targets.Select(target => target.Current).Distinct().ToArray();
+        if (roles.Count(role => role.HasValue) > 1) return "混合";
+        return roles.Length == 1 && roles[0] is { } current ? current.Name : "待核对";
+    }
+
+    internal bool SameAction(FleetRolePreview other, FleetRoleAction action)
+    {
+        var before = Targets.Where(action.Includes).ToArray();
+        var after = other.Targets.Where(action.Includes).ToArray();
+        return Scope.SameSelection(other.Scope) && before.Length == after.Length
+            && before.Zip(after).All(pair => pair.First.SameTarget(pair.Second));
+    }
 }
 
 internal sealed partial class StandingFleetController
@@ -195,14 +220,15 @@ internal sealed partial class StandingFleetController
     private static int[] RoleIndices<T>(Il2CppSystem.Collections.Generic.List<T> list) where T : Enum =>
         Enumerable.Range(0, list.Count).Select(index => Convert.ToInt32(list[index])).ToArray();
 
-    internal bool ConfirmRoleChange(FleetRolePreview shown, FleetCommandScope scope, FleetRole role, out FleetRolePreview current)
+    internal bool ConfirmRoleChange(FleetRolePreview shown, FleetCommandScope scope, FleetRoleAction action, out FleetRolePreview current)
     {
         var writes = new List<RoleWrite>();
         current = PlanRoles(scope, writes);
-        if (!shown.SamePreview(current)) return false;
+        if (!shown.SameAction(current, action)) return false;
 
+        var role = action.Role;
         int changed = 0, groups = 0, already = 0, failed = 0;
-        foreach (var write in writes.Where(write => write.Target.Allows(role)))
+        foreach (var write in writes.Where(write => action.AppliesTo(write.Target)))
         {
             var count = write.Vessels.Length;
             int delta = write.Target.ChangeCount(role);
@@ -220,8 +246,10 @@ internal sealed partial class StandingFleetController
                 _mod.LoggerInstance.Warning($"[Fleet] 职责写入失败 {write.Target.Id}: {ex}");
             }
         }
-        int skipped = scope.Members.Length - changed - already - failed;
-        Report($"{role.Name} · 已改 {changed} 艘（{groups} 支海上编队） · 已一致 {already} 艘 · 跳过 {skipped} 艘 · 失败 {failed} 艘");
+        int skipped = current.Targets.Where(action.Includes).Sum(target => target.SelectedCount) - changed - already - failed;
+        string seaCount = action.AtSea ? $"（{groups} 支编队）" : "";
+        _nextRefresh = 0; // 下一帧的名册快照直接读回原版职责。
+        Report($"{action.Area} · {role.Name} · 已改 {changed} 艘{seaCount} · 已一致 {already} 艘 · 跳过 {skipped} 艘 · 失败 {failed} 艘");
         return true;
     }
 

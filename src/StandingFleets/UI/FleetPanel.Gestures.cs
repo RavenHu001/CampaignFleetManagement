@@ -25,7 +25,7 @@ internal sealed partial class FleetPanel
 
     // UI 和原版菜单可能以不同顺序轮询同一次 Esc。处理后保留帧号，让原版不会再打开暂停菜单。
     internal bool WantsEscape => _visible && (PickingMovement || _captured || _rightCaptured || _context != null
-        || _fleetManagement != null || TypeMenuOpen || RoleMenuOpen
+        || _fleetManagement != null || TypeMenuOpen || RoleMenuOpen || _sortMenuOpen
         || _editor != Editor.None || EditingText || _textWasFocused || _escapeFrame == Time.frameCount);
 
     private void PointerInput()
@@ -41,6 +41,7 @@ internal sealed partial class FleetPanel
             if (escape && WantsEscape) FeedPointer(pointer, false, false, false, false, false, false, true, 0);
             // 点击在建舰名册时，交由右侧处理本次手势，同时收起职责浮层。
             if (RoleMenuOpen && (leftDown || rightDown)) CloseRoleMenu();
+            if (_sortMenuOpen && (leftDown || rightDown)) CloseSortMenu();
             return;
         }
         FeedPointer(pointer, leftDown, UnityEngine.Input.GetMouseButton(0),
@@ -73,6 +74,7 @@ internal sealed partial class FleetPanel
             else if (_context != null) CloseContext();
             else if (_fleetManagement != null) CloseFleetManagement();
             else if (TypeMenuOpen) CloseTypeMenu();
+            else if (_sortMenuOpen) CloseSortMenu();
             else if (EditingVessel) CloseVesselEditor();
             else if (EditingText || _textWasFocused) EndTextInput();
             else _editor = Editor.None;
@@ -104,7 +106,7 @@ internal sealed partial class FleetPanel
         if (_captured && _pressed?.Track is { } track && (leftHeld || leftUp))
             ScrollTo(track, p, begin: false);
         // 先更新可见区，再计算本帧插入线，滚轮滚过屏外几队后松手也能对准当前牌。
-        if (wheel != 0 && _context == null && _fleetManagement == null && _pressed?.Track == null)
+        if (wheel != 0 && !_sortMenuOpen && _context == null && _fleetManagement == null && _pressed?.Track == null)
         {
             int step = wheel > 0 ? -1 : 1;
             if (RoleMenuOpen)
@@ -209,6 +211,11 @@ internal sealed partial class FleetPanel
         if (hit == null || _lastClickKind != hit.Kind || _lastClick != hit.Id) _lastClick = null;
         bool outside = !Inside(p);
         bool popupDismissed = false;
+        if (_sortMenuOpen && !SortMenuContains(p))
+        {
+            CloseSortMenu();
+            popupDismissed = true;
+        }
         if (RoleMenuOpen && !RoleBounds.Contains(p) && !RoleButton.Contains(p))
         {
             CloseRoleMenu();
@@ -247,12 +254,13 @@ internal sealed partial class FleetPanel
 
     private void StartRightPress(Vector2 p, Hit? hit)
     {
-        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !RoleMenuOpen && !Inside(p)) return;
+        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !RoleMenuOpen && !_sortMenuOpen && !Inside(p)) return;
         _rightCaptured = true;
         _rightOrigin = null;
         _rightPress = p;
         if (_captured) { CancelIntention(); return; }
         if (RoleMenuOpen) { CloseRoleMenu(); return; }
+        if (_sortMenuOpen) { CloseSortMenu(); return; }
         if (_context != null) { CloseContext(); return; }
         if (_fleetManagement != null) { CloseFleetManagement(); return; }
         if (TypeMenuOpen) { CloseTypeMenu(); return; }

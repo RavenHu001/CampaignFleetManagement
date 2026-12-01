@@ -42,6 +42,7 @@ internal sealed partial class FleetPanel
         _moveWhole = scope.WholeFleet;
         _moveIds = scope.Members;
         CloseRoleMenu();
+        CloseSortMenu();
         EndTextInput();
         CloseContext();
         CloseTypeMenu();

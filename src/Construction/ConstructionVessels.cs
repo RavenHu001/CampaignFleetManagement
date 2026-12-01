@@ -7,7 +7,8 @@ namespace CampaignFleetManagement;
 
 // 地图用于显示、检索和排序的托管快照。可以跨帧持有，确认动作仍需按 GUID 查战役对象。
 internal sealed record ConstructionVessel(string Id, bool Submarine, string Name, string Type, string Design,
-    float Progress, int? Months, bool Paused, string? PortId, string? PortName, bool CanAssign, bool CanScrap);
+    float Progress, int? Months, bool Paused, string? PortId, string? PortName, bool CanAssign, bool CanScrap,
+    float? RemainingMonths, float? Tonnage);
 
 internal static class ConstructionVessels
 {
@@ -66,10 +67,10 @@ internal static class ConstructionVessels
         // 并与原版状态文字一样向上取整。异常进度用内部占位值，让 UI 显示为未知。
         float progress = vessel.buildingProgress;
         progress = float.IsFinite(progress) ? Math.Clamp(progress, 0f, 100f) : -1f;
-        int? months = progress < 0 || buildTime < 1 ? null
-            : (int)MathF.Ceiling((1f - progress / 100f) * buildTime);
+        float? remaining = progress < 0 || buildTime < 1 ? null : (1f - progress / 100f) * buildTime;
+        int? months = remaining is { } value ? (int)MathF.Ceiling(value) : null;
         rows.Add(new ConstructionVessel(vessel.id.ToString(), submarine, vessel.vesselName ?? "", type ?? "",
             design ?? "", progress, months, vessel.isBuildingPaused, port ? port.Id : null,
-            port ? port.Name : null, CanAssign(vessel), CanScrap(vessel)));
+            port ? port.Name : null, CanAssign(vessel), CanScrap(vessel), remaining, RosterSort.Finite(vessel.Tonnage())));
     }
 }

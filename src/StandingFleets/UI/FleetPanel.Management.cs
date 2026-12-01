@@ -41,7 +41,7 @@ internal sealed partial class FleetPanel
         _editor = Editor.None;
         _deselectAt = null;
         _lastClick = null;
-        _fleetManagement = new FleetManagement(fleetId, card ?? new Rect(28, 411, 341, 0),
+        _fleetManagement = new FleetManagement(fleetId, card ?? ManagementBounds,
             card.HasValue, FleetManagementStep.Menu);
         _dirty = true;
     }
