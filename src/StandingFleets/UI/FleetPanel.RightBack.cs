@@ -30,6 +30,7 @@ internal sealed partial class FleetPanel
             return management.Step == FleetManagementStep.Menu ? new(CloseFleetManagement, true, management.FleetId)
                 : new(BackToFleetManagement, true, management.FleetId);
         if (_sortMenuOpen) return new(CloseSortMenu, true, _fleet);
+        if (_portMenu.Open) return new(ClosePortMenu, true, _fleet);
         if (TypeMenuOpen) return new(CloseTypeMenu, true, _fleet);
         if (EditingVessel) return new(CloseVesselEditor, true, _editedShip);
         if (_editor == Editor.Create) return new(CloseCreateEditor, true, _fleet);
@@ -49,7 +50,7 @@ internal sealed partial class FleetPanel
         var hit = HitAt(point);
         // 详情与管理窗口会登记整块背景作为输入屏障。其子按钮仍由更靠后的命中项覆盖，
         // TMP 输入框则单独检测，因为它们通过 Unity EventSystem 接收点击。
-        return (hit == null || hit.Id is "details-panel" or "fleet-management-panel")
+        return (hit == null || hit.Id is "details-panel" or "fleet-management-panel" or "port-menu")
             && !OverInput(_surface?.Name, point) && !OverInput(_surface?.Search, point);
     }
 

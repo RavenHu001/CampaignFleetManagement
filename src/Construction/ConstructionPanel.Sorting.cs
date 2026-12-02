@@ -20,7 +20,7 @@ internal sealed partial class ConstructionPanel
         RosterSortKey.Name => RosterSort.KnownText(vessel.Name),
         RosterSortKey.Class => RosterSort.KnownText(vessel.Design),
         RosterSortKey.Type => RosterSort.KnownText(vessel.Type),
-        RosterSortKey.Tonnage => vessel.Tonnage,
+        RosterSortKey.Tonnage => vessel.ActualTonnage,
         RosterSortKey.Progress => vessel.Progress >= 0 ? RosterSort.Finite(vessel.Progress) : null,
         // 暂停舰没有预计完工时间，和工期未知的舰艇一起放到末尾。
         RosterSortKey.Remaining => vessel.Paused ? null : vessel.RemainingMonths,

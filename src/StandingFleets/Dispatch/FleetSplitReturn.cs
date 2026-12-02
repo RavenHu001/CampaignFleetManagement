@@ -207,7 +207,7 @@ internal sealed partial class StandingFleetController
                 || order.Destination.PortId is not { } target || !result.TryGetValue(target, out var load)
                 || !Catalog.Vessels.TryGetValue(id, out var ship) || load.Counted.Contains(id)) continue;
             // 已有异港在途的舰在旧港维持占用，直到实际改航。若同时有确认待令，新港也要保留其泊位。
-            load.Reservations.Add(id, ship.Tonnage);
+            load.Reservations.Add(id, ship.PortTonnage);
             load.Counted.Add(id);
         }
         return result;

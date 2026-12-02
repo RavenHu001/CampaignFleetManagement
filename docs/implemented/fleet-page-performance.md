@@ -232,3 +232,20 @@ Release 构建为零警告、零错误。ZIP 完整性检查通过。包内 DLL 
 | --- | --- |
 | [v0.6.1 安装包](../../release/v0.6.1/CampaignFleetManagement-v0.6.1.zip) | `5F2BCE8AF7EFB8F0DD91952426E866D81B86D1080F9FBAC31615B1C81CC23452` |
 | 包内 `CampaignFleetManagement.dll` | `B96EB7A6C9016EDD5E7D2621BAB85C9453A51EF4EE1CF747D8ADA970DC55BE30` |
+
+#### v0.7.0 港口筛选与实际吨位验证
+
+隔离战役沿用 UAD 1.7.0.0、MelonLoader 0.7.3、SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。玩家在最后一轮开发 DLL 上复测两侧港口菜单的单选交互。
+
+| 验证范围 | 结果 |
+| --- | --- |
+| 外贸舰与名册 | `.local-tests/port-tonnage-check/run-20261202-161148821/melon.log` 第 285–287 行记录本国自用舰保留、暂停中的外贸舰排除、旧批次复核失败，以及两侧港口筛选、搜索与各自的勾选规则。 |
+| 港口菜单 | 托管回归覆盖唯一的「全部」入口、状态和具体港口相互切换、重开菜单保留滚动、空港口列表及带重音的港名搜索。名册排序回归核对港名升降序及缺值后置。 |
+| 实际吨位与港容 | `.local-tests/port-tonnage-check/run-20261202-160721982/melon.log` 第 284–294 行记录 Patria 从 37,059.758 吨改装为 36,721.934 吨、原版港容吨位保持 38,300.15 吨，以及港口读数与各舰原版吨位合计一致。另用隔离存档重载核对实际读数和舰艇快照。[舰队吨位](fleet-command-dock.md#舰数吨位和编制容量) |
+| 发布构建 | Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.7.0.0`，MelonLoader 版本为 `0.7.0`。2,640 个方法定义及方法体与玩家实测的开发 DLL 一致。 |
+| 安装包 | ZIP 根目录含 `CampaignFleetManagement.dll` 和 `使用说明.txt`，完整性检查通过。两个条目分别与构建产物及[使用说明](../../release/v0.7.0/使用说明.txt)逐字节一致。 |
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.7.0 安装包](../../release/v0.7.0/CampaignFleetManagement-v0.7.0.zip) | `AB51DA675BD55EFE9346D72980193D18C6E7671A85DEF81BD0C6A66284322D12` |
+| 包内 `CampaignFleetManagement.dll` | `CD9BED45C0E4D1B09848E58A6B9DCE8E9471139C35F3D21B8C71C41633C3D2E9` |

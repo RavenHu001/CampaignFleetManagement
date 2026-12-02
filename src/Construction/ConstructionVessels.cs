@@ -8,7 +8,7 @@ namespace CampaignFleetManagement;
 // 地图用于显示、检索和排序的托管快照。可以跨帧持有，确认动作仍需按 GUID 查战役对象。
 internal sealed record ConstructionVessel(string Id, bool Submarine, string Name, string Type, string Design,
     float Progress, int? Months, bool Paused, string? PortId, string? PortName, bool CanAssign, bool CanScrap,
-    float? RemainingMonths, float? Tonnage);
+    float? RemainingMonths, float? ActualTonnage);
 
 internal static class ConstructionVessels
 {
@@ -47,7 +47,8 @@ internal static class ConstructionVessels
     }
 
     private static bool IsOwnedConstruction(VesselEntity vessel, Player player) =>
-        CampaignVessels.IsOwned(vessel, player) && vessel.isBuilding && vessel.TryCast<Ship>() is not { isDesign: true };
+        CampaignVessels.IsOwned(vessel, player) && vessel.isBuilding
+        && (vessel.TryCast<Ship>() is not { } ship || (!ship.isDesign && ship.ForSaleTo == null));
 
     // 原版水面舰拆解还检查可正常行动标记和出售状态。已指定完工港的在建舰依然按建造状态判断。
     internal static bool CanScrap(VesselEntity vessel) => vessel.isBuilding
@@ -71,6 +72,7 @@ internal static class ConstructionVessels
         int? months = remaining is { } value ? (int)MathF.Ceiling(value) : null;
         rows.Add(new ConstructionVessel(vessel.id.ToString(), submarine, vessel.vesselName ?? "", type ?? "",
             design ?? "", progress, months, vessel.isBuildingPaused, port ? port.Id : null,
-            port ? port.Name : null, CanAssign(vessel), CanScrap(vessel), remaining, RosterSort.Finite(vessel.Tonnage())));
+            port ? port.Name : null, CanAssign(vessel), CanScrap(vessel), remaining,
+            CampaignVessels.ActualTonnage(vessel, vessel.Tonnage())));
     }
 }

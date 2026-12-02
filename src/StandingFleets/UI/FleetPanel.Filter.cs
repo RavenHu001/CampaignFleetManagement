@@ -43,6 +43,7 @@ internal sealed partial class FleetPanel
         CloseFleetManagement();
         CloseTypeMenu();
         CloseSortMenu();
+        ClosePortMenu();
         if (EditingVessel) CloseVesselEditor();
         _rosterView = null;
         _rowOffset = _chosenOffset = 0;
@@ -69,8 +70,13 @@ internal sealed partial class FleetPanel
         _dirty = true;
     }
 
-    private enum PortFilter { All, InPort, OutsidePort }
-    private PortFilter _portFilter;
+    private readonly RosterPortFilter _portMenu = new();
+    private static readonly string[] PortStatuses = { "全部", "在港", "不在港" };
+
+    private void ClosePortMenu()
+    {
+        if (_portMenu.Close()) _dirty = true;
+    }
 
     private bool TypeMenuOpen => _typeMenuOpen;
     private bool TypeMenuContains(Vector2 p) => _typeMenuOpen && (_typeButton.Contains(p) || _typeMenu.Contains(p));
@@ -88,40 +94,52 @@ internal sealed partial class FleetPanel
         _selectedType = "";
         _surfaceOnly = false;
         _typeOffset = 0;
-        _portFilter = PortFilter.All;
+        _portMenu.Reset();
     }
 
     private bool MatchesVessel(FleetVessel vessel)
     {
-        if ((_portFilter == PortFilter.InPort && !vessel.InPort)
-            || (_portFilter == PortFilter.OutsidePort && vessel.InPort)) return false;
+        if (!_portMenu.Matches(vessel.InPort, vessel.SortData.Port?.Id)) return false;
         if (!ViewFilter.Includes(vessel.IsSubmarine) || (_surfaceOnly && vessel.IsSubmarine) || (_selectedType.Length > 0
             && !vessel.Type.Equals(_selectedType, StringComparison.OrdinalIgnoreCase))) return false;
         var query = _search.Trim();
         return query.Length == 0 || vessel.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || vessel.Design.Contains(query, StringComparison.OrdinalIgnoreCase)
             || vessel.Type.Equals(query, StringComparison.OrdinalIgnoreCase)
+            || RosterPortFilter.NameMatches(vessel.SortData.Port?.Name, query)
             || CampaignVessels.TypeName(vessel.Type).Contains(query, StringComparison.Ordinal);
     }
 
     private void DrawPortFilter(Rect button)
     {
-        string label = _portFilter switch
+        Control(button, _portMenu.Label(PortStatuses), () =>
         {
-            PortFilter.InPort => "在港",
-            PortFilter.OutsidePort => "不在港",
-            _ => "港口状态"
-        };
-        Control(button, label, () =>
-        {
-            _portFilter = _portFilter switch
-            {
-                PortFilter.All => PortFilter.InPort,
-                PortFilter.InPort => PortFilter.OutsidePort,
-                _ => PortFilter.All
-            };
-            _rowOffset = 0;
-        }, active: _portFilter != PortFilter.All);
+            if (_portMenu.Open) { ClosePortMenu(); return; }
+            EndTextInput();
+            CloseTypeMenu();
+            CloseSortMenu();
+            _portMenu.Show();
+            _dirty = true;
+        }, active: _portMenu.Active,
+            enabled: !EditingVessel && _fleetManagement == null, id: "port-filter");
+    }
+
+    private void DrawPortOptions(IEnumerable<FleetVessel> source)
+    {
+        if (!_portMenu.Open) return;
+        var ports = source.Where(ship => ViewFilter.Includes(ship.IsSubmarine) && ship.SortData.Port.HasValue)
+            .Select(ship => ship.SortData.Port!.Value);
+        var scroll = _portMenu.Draw(_surface!, Roster, PortFilterButton, ports, PortStatuses, ApplyPortFilter,
+            bounds => _hits.Add(new Hit(bounds, Area.Control, "port-menu", null)),
+            (id, bounds, label, click, active) => Control(bounds, label, click, active, id: id));
+        if (scroll != null)
+            DrawScrollbar(scroll, offset => { if (_portMenu.SetOffset(offset)) _dirty = true; });
+    }
+
+    private void ApplyPortFilter()
+    {
+        _rowOffset = 0;
+        ClosePortMenu();
     }
 
     private void DrawVesselTypeFilter(Rect button, IEnumerable<FleetVessel> source)

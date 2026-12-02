@@ -28,7 +28,7 @@ internal sealed partial class ConstructionPanel
     private FleetViewFilter _fleetFilter;
     private int _fleetFilterCount;
     private bool _open, _visible, _dirty, _typeMenu, _wasEditing;
-    private int _portFilter, _buildFilter, _offset, _typeOffset;
+    private int _buildFilter, _offset, _typeOffset;
     private int _escapeFrame = -1, _releaseFrame = -1;
     private float _nextRefresh;
 
@@ -41,10 +41,10 @@ internal sealed partial class ConstructionPanel
         && (ui.Search.isFocused || (_renameInput && _renameInput!.isFocused)) && CanUseMap();
     internal bool EscapeConsumed => _escapeFrame == Time.frameCount;
     internal bool HasEscapeInteraction => _visible && _open
-        && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _sortMenuOpen
+        && (HasOrder || HasAction || EditingText || _wasEditing || _typeMenu || _sortMenuOpen || _portMenu.Open
             || _details.Bounds.HasValue || _press != null || _rightCaptured);
     internal bool OwnsPointer => _visible && CanUseMap() && (_press != null || _rightCaptured
-        || _menu != null || _renameId != null || _sortMenuOpen || _releaseFrame == Time.frameCount || Inside(Pointer()));
+        || _menu != null || _renameId != null || _sortMenuOpen || _portMenu.Open || _releaseFrame == Time.frameCount || Inside(Pointer()));
 
     private bool CanUseMap()
     {
@@ -74,6 +74,7 @@ internal sealed partial class ConstructionPanel
             CancelPicking();
             CloseActions();
             CloseSortMenu();
+            ClosePortMenu();
             _nextRefresh = 0;
             _context = context;
         }
@@ -85,6 +86,7 @@ internal sealed partial class ConstructionPanel
             _fleetFilter = fleetFilter;
             _typeMenu = false;
             CloseSortMenu();
+            ClosePortMenu();
             if (_type == "*" && fleetFilter == FleetViewFilter.Submarine
                 || _type.Length > 0 && _type != "*" && !_rows.Any(row => fleetFilter.Includes(row.Submarine)
                     && row.Type.Equals(_type, StringComparison.OrdinalIgnoreCase)))
@@ -160,10 +162,10 @@ internal sealed partial class ConstructionPanel
         var filtered = _rows.Where(row => _fleetFilter.Includes(row.Submarine)
             && (_type.Length == 0 || (_type == "*" ? !row.Submarine
                 : row.Type.Equals(_type, StringComparison.OrdinalIgnoreCase)))
-            && (_portFilter == 0 || (_portFilter == 1) == (row.PortId == null))
+            && _portMenu.Matches(row.PortId != null, row.PortId)
             && (_buildFilter == 0 || (_buildFilter == 2) == row.Paused)
             && (query.Length == 0 || Matches(row.Name, query) || Matches(row.Design, query)
-                || Matches(row.Type, query) || Matches(row.PortName, query)
+                || Matches(row.Type, query) || RosterPortFilter.NameMatches(row.PortName, query)
                 || Matches(CampaignVessels.TypeName(row.Type), query)));
         _filtered = _rosterSort.Apply(filtered, SortValue, static row => row.Name, static row => row.Id).ToArray();
         // 多选可以跨滚动区间。滤掉或移除的舰艇退出选区，并释放 Shift 锚点和潜艇发起艇焦点。
@@ -211,6 +213,7 @@ internal sealed partial class ConstructionPanel
         _status = "";
         _typeMenu = false;
         CloseSortMenu();
+        ClosePortMenu();
         if (_open) _nextRefresh = 0;
         else
         {
@@ -332,6 +335,7 @@ internal sealed partial class ConstructionPanel
         else if (HasAction) CloseActions();
         else if (_typeMenu) _typeMenu = false;
         else if (_sortMenuOpen) CloseSortMenu();
+        else if (_portMenu.Open) ClosePortMenu();
         else if (EditingText || _wasEditing) _surface!.Search.DeactivateInputField();
         else if (_details.Bounds.HasValue) _details.Disable();
         else if (_press == null && !_rightCaptured) Toggle();
@@ -355,6 +359,7 @@ internal sealed partial class ConstructionPanel
         CancelPicking();
         CloseActions();
         CloseSortMenu();
+        ClosePortMenu();
         _details.BeginDraw();
         _visible = _wasEditing = _typeMenu = _rightCaptured = false;
         _press = null;
@@ -378,7 +383,8 @@ internal sealed partial class ConstructionPanel
         _details.Disable();
         _details.Invalidate();
         _context = default;
-        _offset = _typeOffset = _portFilter = _buildFilter = 0;
+        _offset = _typeOffset = _buildFilter = 0;
+        _portMenu.Reset();
         _escapeFrame = _releaseFrame = -1;
         _rows = _filtered = Array.Empty<ConstructionVessel>();
         _fleetFilter = FleetViewFilter.All;

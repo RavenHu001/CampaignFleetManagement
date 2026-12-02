@@ -218,7 +218,7 @@ internal sealed class FleetRoster
     // 优先从可行动成员中按吨位选任；全队都在维修等状态时，仍由吨位最大的成员接任。
     private static string? LargestMember(StandingFleet fleet, VesselCatalog catalog) =>
         fleet.Members.OrderByDescending(id => catalog.Vessels[id].Available)
-            .ThenByDescending(id => catalog.Vessels[id].Tonnage).FirstOrDefault();
+            .ThenByDescending(id => catalog.Vessels[id].ActualTonnage).FirstOrDefault();
 
     internal void SetFlagship(string fleetId, string vesselId)
     {

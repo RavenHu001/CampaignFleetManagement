@@ -37,6 +37,7 @@ internal sealed partial class FleetPanel
         CloseFleetManagement();
         CloseSortMenu();
         CloseTypeMenu();
+        ClosePortMenu();
         EndTextInput();
         _lastClick = null;
         if (command == FleetCommand.SplitReturn)

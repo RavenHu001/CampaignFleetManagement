@@ -49,7 +49,7 @@ internal sealed partial class FleetPanel
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
     internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _commandButton != null || _context != null
-        || _fleetManagement != null || EditingVessel || TypeMenuOpen || _sortMenuOpen
+        || _fleetManagement != null || EditingVessel || TypeMenuOpen || _sortMenuOpen || _portMenu.Open
         || _releaseFrame == Time.frameCount || Inside(Pointer()));
     private bool EditingVessel => _editor is Editor.RenameShip or Editor.ScrapShip;
     private bool Inside(Vector2 p) => InsideLayout(p) || _details.Contains(p)
@@ -135,6 +135,7 @@ internal sealed partial class FleetPanel
         CloseFleetManagement();
         CloseTypeMenu();
         CloseSortMenu();
+        ClosePortMenu();
         _roleSummaryScope = null;
         _rightCaptured = false;
         if (EditingVessel) CloseVesselEditor();
@@ -195,6 +196,7 @@ internal sealed partial class FleetPanel
     private void BeginCreate()
     {
         CloseTypeMenu();
+        ClosePortMenu();
         if (_fleet != null || !_expanded) Select(null);
         OpenCreateEditor();
     }

@@ -25,7 +25,7 @@ internal sealed partial class FleetPanel
 
     // UI 和原版菜单可能以不同顺序轮询同一次 Esc。处理后保留帧号，让原版不会再打开暂停菜单。
     internal bool WantsEscape => _visible && (CommandOpen || _captured || _rightCaptured || _context != null
-        || _fleetManagement != null || TypeMenuOpen || _sortMenuOpen
+        || _fleetManagement != null || TypeMenuOpen || _sortMenuOpen || _portMenu.Open
         || _editor != Editor.None || _details.Bounds.HasValue || EditingText || _textWasFocused || _escapeFrame == Time.frameCount);
 
     private void PointerInput()
@@ -43,6 +43,7 @@ internal sealed partial class FleetPanel
             if (escape && WantsEscape) FeedPointer(pointer, false, false, false, false, false, false, true, 0);
             // 点击在建舰名册时，交由右侧处理本次手势。
             if (_sortMenuOpen && (leftDown || rightDown)) CloseSortMenu();
+            if (_portMenu.Open && (leftDown || rightDown)) ClosePortMenu();
             return;
         }
         if ((leftDown || rightDown || Input.mouseScrollDelta.y != 0) && Inside(pointer))
@@ -71,6 +72,7 @@ internal sealed partial class FleetPanel
             else if (_fleetManagement != null) CloseFleetManagement();
             else if (TypeMenuOpen) CloseTypeMenu();
             else if (_sortMenuOpen) CloseSortMenu();
+            else if (_portMenu.Open) ClosePortMenu();
             else if (EditingVessel) CloseVesselEditor();
             else if (EditingText || _textWasFocused) EndTextInput();
             else if (_details.Bounds.HasValue) _details.Disable();
@@ -105,7 +107,8 @@ internal sealed partial class FleetPanel
         if (wheel != 0 && !_sortMenuOpen && _context == null && _fleetManagement == null && _pressed?.Track == null)
         {
             int step = wheel > 0 ? -1 : 1;
-            if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
+            if (_portMenu.Open) { if (_portMenu.Bounds.Contains(p) && _portMenu.Scroll(step)) _dirty = true; }
+            else if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
             else if (!TypeMenuOpen)
             {
                 if (_editor == Editor.ScrapShip && ManagementBounds.Contains(p)) SetScrapOffset(_scrapOffset + step);
@@ -221,6 +224,11 @@ internal sealed partial class FleetPanel
             CloseSortMenu();
             popupDismissed = true;
         }
+        if (_portMenu.Open && !_portMenu.Contains(PortFilterButton, p))
+        {
+            ClosePortMenu();
+            popupDismissed = true;
+        }
         if (_context != null && !_context.Bounds.Contains(p))
         {
             CloseContext();
@@ -260,6 +268,7 @@ internal sealed partial class FleetPanel
         _rightPress = p;
         if (_captured) { CancelIntention(); return; }
         if (_sortMenuOpen) { CloseSortMenu(); return; }
+        if (_portMenu.Open) { ClosePortMenu(); return; }
         if (_context != null) { CloseContext(); return; }
         if (_fleetManagement != null) { CloseFleetManagement(); return; }
         if (TypeMenuOpen) { CloseTypeMenu(); return; }

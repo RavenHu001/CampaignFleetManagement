@@ -17,6 +17,7 @@ internal sealed partial class ConstructionPanel
         if (HasOrder) return _portId != null ? new(BackToPortCandidates, true, _portId) : new(CancelFromPanel, true);
         if (HasAction) return new(CloseActions, true, _menu?.Id ?? _renameId);
         if (_sortMenuOpen) return new(CloseSortMenu, true);
+        if (_portMenu.Open) return new(ClosePortMenu, true);
         if (_typeMenu) return new(CloseTypeMenu, true);
         if (EditingText || _wasEditing) return new(EndSearchInput, true);
         if (_details.Bounds.HasValue) return new(_details.Disable);
@@ -28,7 +29,7 @@ internal sealed partial class ConstructionPanel
     {
         var hit = HitAt(point);
         return (_panel.Contains(point) || _details.Contains(point))
-            && (hit == null || hit.Key == "details-panel")
+            && (hit == null || hit.Key is "details-panel" or "port-menu")
             && !OverInput(_surface?.Search, point) && !OverInput(_renameInput, point);
     }
 

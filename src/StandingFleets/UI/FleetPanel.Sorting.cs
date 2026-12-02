@@ -19,7 +19,8 @@ internal sealed partial class FleetPanel
     private RosterSort _rosterSort;
     private bool _sortMenuOpen;
     private Rect _sortMenuBounds;
-    private (int Revision, string? Fleet, string Search, bool SurfaceOnly, string Type, PortFilter Port, RosterSort Sort)? _rosterView;
+    private (int Revision, string? Fleet, string Search, bool SurfaceOnly, string Type,
+        (RosterPortFilter.Scope Status, string? PortId) Port, RosterSort Sort)? _rosterView;
 
     private bool SupportsSort(RosterSortKey key, StandingFleet? fleet) => key switch
     {
@@ -33,7 +34,7 @@ internal sealed partial class FleetPanel
 
     private List<FleetVessel> SortedRoster(IEnumerable<FleetVessel> source, RosterSort sort)
     {
-        var view = (_controller.Revision, _fleet, _search, _surfaceOnly, _selectedType, _portFilter, sort);
+        var view = (_controller.Revision, _fleet, _search, _surfaceOnly, _selectedType, _portMenu.Key, sort);
         if (_rosterView != view)
         {
             _filteredRows = sort.Apply(source.Where(MatchesVessel), SortValue, static row => row.Name, static row => row.Id).ToList();
@@ -47,8 +48,8 @@ internal sealed partial class FleetPanel
         RosterSortKey.Name => RosterSort.KnownText(vessel.Name),
         RosterSortKey.Class => RosterSort.KnownText(vessel.Design),
         RosterSortKey.Type => RosterSort.KnownText(vessel.Type),
-        RosterSortKey.Tonnage => RosterSort.Finite(vessel.Tonnage),
-        RosterSortKey.Port => RosterSort.KnownText(vessel.SortData.Port),
+        RosterSortKey.Tonnage => vessel.ActualTonnage,
+        RosterSortKey.Port => RosterSort.KnownText(vessel.SortData.Port?.Name),
         RosterSortKey.Area => RosterSort.KnownText(vessel.SortData.Area),
         RosterSortKey.Status => (int)vessel.SortData.Status,
         RosterSortKey.Role => vessel.CurrentRole is { } role ? (role.Submarine, role.Index) : null,

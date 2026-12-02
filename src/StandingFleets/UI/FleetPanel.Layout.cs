@@ -35,7 +35,7 @@ internal sealed partial class FleetPanel
             float edge = _editor == Editor.Create ? Creation.xMax : Roster.xMax;
             if (_context != null) edge = Math.Max(edge, _context.Bounds.xMax);
             bool canShow = _details.Enabled && _editor == Editor.None && _context == null && _fleetManagement == null
-                && !TypeMenuOpen && !_sortMenuOpen && DetailVessel() != null;
+                && !TypeMenuOpen && !_sortMenuOpen && !_portMenu.Open && DetailVessel() != null;
             return new(edge, canShow ? _details.Priority : 0);
         }
     }
@@ -92,7 +92,7 @@ internal sealed partial class FleetPanel
         {
             DrawRoster(fleet);
             if (_editor == Editor.Create) DrawCreation();
-            ui.Search.interactable = !EditingVessel && _fleetManagement == null && !_sortMenuOpen;
+            ui.Search.interactable = !EditingVessel && _fleetManagement == null && !_sortMenuOpen && !_portMenu.Open;
             ui.Input(ui.Search, SearchField);
         }
         else ui.Search.gameObject.SetActive(false);
@@ -174,7 +174,7 @@ internal sealed partial class FleetPanel
         if (detailBounds is { } bounds)
         {
             var close = _details.Draw(ui, bounds, detail!.Id, detail.Name, detail.Design, detail.Type,
-                RosterSort.Finite(detail.Tonnage), building: false, Pointer());
+                detail.ActualTonnage, building: false, Pointer());
             _hits.Add(new Hit(bounds, Area.Control, "details-panel", null));
             Control(close, "×", _details.Disable, id: "close-details");
         }
@@ -202,6 +202,7 @@ internal sealed partial class FleetPanel
                 DrawScrapReview(menu);
             }
         }
+        DrawPortOptions(source);
     }
 
     private void DrawScrapReview(Rect menu)

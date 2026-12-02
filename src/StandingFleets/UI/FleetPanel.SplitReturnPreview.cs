@@ -78,7 +78,7 @@ internal sealed partial class FleetPanel
         SplitDetailVessel Detail(string id, string status)
         {
             var ship = _controller.Catalog.Vessels.GetValueOrDefault(id);
-            return new(ship?.Name ?? id, status, ship?.Tonnage);
+            return new(ship?.Name ?? id, status, ship?.PortTonnage);
         }
     }
 

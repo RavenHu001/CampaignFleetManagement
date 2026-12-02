@@ -60,6 +60,19 @@ internal static class CampaignVessels
     internal static bool IsOwned(VesselEntity vessel, Player player) =>
         vessel && vessel.player?.Pointer == player.Pointer && !vessel.isTempForBattle;
 
+    internal static float? ActualTonnage(VesselEntity vessel, float portTonnage)
+    {
+        if (vessel.TryCast<Ship>() is not { } ship) return KnownTonnage(portTonnage);
+        // 战役舰体缓存记录已装配置。原版开始改装时会替换舰上配置；SMS/TAF 的 Weight
+        // 后缀还会从改装设计重新取数，改装中直接读舰体缓存即可。
+        var cached = KnownTonnage(ship.weight);
+        if (cached.HasValue || ship.isRefit) return cached;
+        try { return KnownTonnage(ship.Weight(force: false, updateCache: false)); }
+        catch (Il2CppInterop.Runtime.Il2CppException) { return null; }
+    }
+
+    private static float? KnownTonnage(float value) => float.IsFinite(value) && value > 0f ? value : null;
+
     // 其余舰种沿用游戏显示的代码。常见缩写补中文检索。
     internal static string TypeName(string code) => code.ToUpperInvariant() switch
     {

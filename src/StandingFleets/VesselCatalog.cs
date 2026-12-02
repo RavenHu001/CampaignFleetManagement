@@ -7,10 +7,11 @@ namespace CampaignFleetManagement;
 
 /// <summary>当前战役的一行舰况。只有 Id 参与名册归属，其余字段每次从游戏重读。</summary>
 internal sealed record FleetVessel(string Id, bool IsSubmarine, string Name, string Type, string Design,
-    string Location, string Damage, string Ammo, string Fuel, string Crew, float Cost, bool Available, float Tonnage,
+    string Location, string Damage, string Ammo, string Fuel, string Crew, float Cost, bool Available, float PortTonnage,
+    float? ActualTonnage,
     bool InPort, bool AtSea, FleetRole? CurrentRole, bool CanMothball, bool CanActivate, FleetVesselSortData SortData);
 
-internal readonly record struct FleetVesselSortData(string? Port, string? Area, VesselEntity.Status Status,
+internal readonly record struct FleetVesselSortData(RosterPort? Port, string? Area, VesselEntity.Status Status,
     float? Damage, float? Ammo, float? Fuel, float? Crew, (float? HullStrength, float? Stealth, float? Attack) Submarine);
 
 internal sealed class VesselCatalog
@@ -111,10 +112,13 @@ internal sealed class VesselCatalog
         if (id == Guid.Empty.ToString() || !float.IsFinite(cost) || cost <= 0)
             throw new InvalidOperationException($"舰艇身份或编制占用尚未就绪（{id}）。");
         bool atSea = vessel.IsInSea;
-        string? port = atSea ? null : vessel.PortLocation?.Name;
+        var dock = atSea ? null : vessel.PortLocation;
+        bool inPort = dock;
+        var portName = inPort ? dock!.Name : null;
+        RosterPort? port = inPort && !string.IsNullOrEmpty(dock!.Id) ? new(dock.Id, portName) : null;
         string? area = atSea ? vessel.location?.Name : null;
         var status = vessel.status;
-        var location = atSea ? area ?? "海上" : port ?? Unknown;
+        var location = atSea ? area ?? "海上" : portName ?? Unknown;
         var available = status is VesselEntity.Status.Normal or VesselEntity.Status.InSea;
         if (!available)
             location += " · " + Ui.VesselStatusToString(vessel, true);
@@ -125,9 +129,11 @@ internal sealed class VesselCatalog
         var sortData = new FleetVesselSortData(port, area, status, damage, ammo, RosterSort.Finite(vessel.Fuel),
             RosterSort.Finite(currentCrew), submarineStats);
         string damageText = damage is { } d ? $"{Math.Clamp(d, 0f, 100f):F0}%" : Unknown;
+        float portTonnage = vessel.Tonnage();
         return new FleetVessel(id, submarine, vessel.vesselName, type ?? Unknown, design ?? Unknown, location,
             damageText, ammo is { } percent ? $"{percent:F0}%" : Unknown, vessel.GetFuelText(),
-            $"{currentCrew:F0}/{totalCrew:F0}", cost, available, vessel.Tonnage(), IsInPort(vessel), atSea, role,
+            $"{currentCrew:F0}/{totalCrew:F0}", cost, available, portTonnage, CampaignVessels.ActualTonnage(vessel, portTonnage),
+            inPort, atSea, role,
             currentCrew > 0, Mathf.RoundToInt(currentCrew) < Mathf.RoundToInt(totalCrew), sortData);
     }
 

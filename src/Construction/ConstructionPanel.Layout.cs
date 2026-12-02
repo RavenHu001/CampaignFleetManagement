@@ -28,7 +28,7 @@ internal sealed partial class ConstructionPanel
         get
         {
             if (!_visible || !_open) return null;
-            bool canShow = _selected.Count == 1 && !HasOrder && !HasAction && !_sortMenuOpen && !_typeMenu;
+            bool canShow = _selected.Count == 1 && !HasOrder && !HasAction && !_sortMenuOpen && !_typeMenu && !_portMenu.Open;
             return new(_panel.xMin, canShow ? _details.Priority : 0);
         }
     }
@@ -107,12 +107,8 @@ internal sealed partial class ConstructionPanel
         float filterWidth = (w - 12) / 3;
         var typeBounds = new Rect(x, y + 75, filterWidth, 27);
         Button("types", typeBounds, TypeLabel(), ToggleTypes, _typeMenu || _type.Length != 0, !HasOrder);
-        Button("ports", new Rect(x + filterWidth + 6, typeBounds.y, filterWidth, 27), _portFilter switch
-        {
-            1 => Text("未分配港口", "Unassigned port"),
-            2 => Text("已分配港口", "Assigned port"),
-            _ => Text("所有港口状态", "Any port status")
-        }, () => { _typeMenu = false; _portFilter = (_portFilter + 1) % 3; ApplyFilters(); }, _portFilter != 0, !HasOrder);
+        var portBounds = new Rect(x + filterWidth + 6, typeBounds.y, filterWidth, 27);
+        DrawPortFilter(portBounds);
         Button("build", new Rect(x + 2 * (filterWidth + 6), typeBounds.y, filterWidth, 27), _buildFilter switch
         {
             1 => Text("建造中", "Building"),
@@ -127,15 +123,16 @@ internal sealed partial class ConstructionPanel
         if (detailBounds is { } bounds)
         {
             var close = _details.Draw(ui, bounds, detail!.Id, detail.Name, detail.Design, detail.Type,
-                detail.Tonnage, building: true, Pointer());
+                detail.ActualTonnage, building: true, Pointer());
             _hits.Add(new Hit("details-panel", bounds, null));
             Button("close-details", close, "×", _details.Disable);
         }
         if (_typeMenu) DrawTypes(typeBounds);
         DrawVesselMenu();
-        ui.Search.interactable = !HasOrder && !HasAction && !_sortMenuOpen;
+        ui.Search.interactable = !HasOrder && !HasAction && !_sortMenuOpen && !_portMenu.Open;
         ui.Input(ui.Search, new Rect(x, y + 39, w, 29));
         DrawSortMenu(sortButton);
+        DrawPortOptions(portBounds);
         DrawRenameOverlay();
         ui.End();
     }
@@ -297,9 +294,11 @@ internal sealed partial class ConstructionPanel
         if (inside && (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1) || Input.mouseScrollDelta.y != 0))
             FleetPanelInput.NoteRosterInput(FleetPanelInput.RosterSide.Construction);
         if (HandleRightPointer(pointer, screenPoint, hit, inside)) return;
-        if (Input.GetMouseButtonDown(0) && _sortMenuOpen && !_sortMenuBounds.Contains(pointer) && hit?.Key != "sort")
+        if (Input.GetMouseButtonDown(0) && (_sortMenuOpen && !_sortMenuBounds.Contains(pointer) && hit?.Key != "sort"
+            || _portMenu.Open && !_portMenu.Bounds.Contains(pointer) && hit?.Key != "ports"))
         {
             CloseSortMenu();
+            ClosePortMenu();
             _press = new Press(null, screenPoint, 0);
             return;
         }
@@ -331,7 +330,8 @@ internal sealed partial class ConstructionPanel
             if (wheel != 0 && _open && !_sortMenuOpen && _menu == null && _panel.Contains(pointer))
             {
                 int step = wheel > 0 ? -1 : 1;
-                if (_scrap != null) SetScrapOffset(_scrapOffset + step);
+                if (_portMenu.Open) { if (_portMenu.Bounds.Contains(pointer) && _portMenu.Scroll(step)) _dirty = true; }
+                else if (_scrap != null) SetScrapOffset(_scrapOffset + step);
                 else if (!EditingAction)
                 {
                     bool types = _typeMenu && _typesBounds.Contains(pointer);
@@ -357,8 +357,10 @@ internal sealed partial class ConstructionPanel
         if (Input.GetMouseButtonDown(1) && inside && _press == null && _mod.StandingFleets?.HasPointerGesture != true)
         {
             _rightCaptured = true;
-            _rightPress = !HasOrder && !EditingAction && !_sortMenuOpen && hit?.VesselId != null ? new Press(hit, screenPoint, 0) : null;
+            _rightPress = !HasOrder && !EditingAction && !_sortMenuOpen && !_portMenu.Open && hit?.VesselId != null
+                ? new Press(hit, screenPoint, 0) : null;
             if (_sortMenuOpen) CloseSortMenu();
+            else if (_portMenu.Open) ClosePortMenu();
             else if (_menu != null) CloseActions();
         }
         if (!_rightCaptured) return false;

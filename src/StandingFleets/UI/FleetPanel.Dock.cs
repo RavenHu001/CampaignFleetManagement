@@ -114,7 +114,7 @@ internal sealed partial class FleetPanel
                 continue;
             }
 
-            tons = float.IsFinite(ship.Tonnage) && ship.Tonnage > 0 ? tons + ship.Tonnage : null;
+            tons += ship.ActualTonnage;
             crew += ship.Cost;
             if (ship.AtSea) atSea++;
             if (ship.InPort) inPort++;
