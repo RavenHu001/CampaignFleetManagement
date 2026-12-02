@@ -217,3 +217,18 @@ Release 构建为零警告、零错误。ZIP 完整性检查通过。包内 DLL 
 | --- | --- |
 | [v0.6.0 安装包](../../release/v0.6.0/CampaignFleetManagement-v0.6.0.zip) | `055CDB18DF885B517C16978F2EB51DF385E48FEE32C79510AFCF066361285482` |
 | 包内 `CampaignFleetManagement.dll` | `5108D1C84F2F9A83A4F4B3910CC61454FE413FCD44362C6BC1BE65048C56B84B` |
+
+#### v0.6.1 地图镜头输入验证
+
+玩家使用同步至游戏 `Mods` 目录的开发 DLL 在战役中复测，确认鼠标停在 Mod 界面上时可用键盘平移海图。[镜头输入规则](fleet-command-dock.md#地图镜头输入)
+
+| 验证范围 | 结果 |
+| --- | --- |
+| 镜头输入回归 | 按原版与 TAF 的调用顺序模拟镜头更新，覆盖两侧名册悬停、文本聚焦、从海图开始的拖动、面板右键回退、原版边缘平移和镜头更新退出时的状态清理。 |
+| 发布构建 | Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.6.1.0`，MelonLoader 版本为 `0.6.1`。发布 DLL 的 2,572 个方法定义及方法体与玩家复测所用的开发 DLL 一致。 |
+| 包内容 | ZIP 完整性检查通过。包内 DLL 与 Release 构建产物逐字节一致，UTF-8 的中文使用说明与[仓库内说明](../../release/v0.6.1/使用说明.txt)一致。 |
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.6.1 安装包](../../release/v0.6.1/CampaignFleetManagement-v0.6.1.zip) | `5F2BCE8AF7EFB8F0DD91952426E866D81B86D1080F9FBAC31615B1C81CC23452` |
+| 包内 `CampaignFleetManagement.dll` | `B96EB7A6C9016EDD5E7D2621BAB85C9453A51EF4EE1CF747D8ADA970DC55BE30` |

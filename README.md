@@ -4,11 +4,11 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ## 下载与安装
 
-[下载 v0.6.0 ZIP](release/v0.6.0/CampaignFleetManagement-v0.6.0.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
+[下载 v0.6.1 ZIP](release/v0.6.1/CampaignFleetManagement-v0.6.1.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 解压 ZIP 或从源码构建，将 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。更新时，关闭游戏并替换已有的同名 DLL。
-3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.6.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
+3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.6.1`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
 适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
@@ -48,6 +48,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 - 两个名册都可从「排序」选择条件、调整升降序或恢复默认。排序保留舰艇选择，Shift 按当前显示顺序选取区间，Ctrl 加左键增减单艘。再次单击已选舰队卡或舰船行会保留选择，左侧舰队卡与成员行可双击定位。
 - 右键空白海图、名册或命令页的留白每次只退一层，可依次返回上级命令页、清除舰船勾选和收起名册。[右键回退](docs/implemented/fleet-command-dock.md#右键回退)
+- 鼠标停在舰队栏、名册或命令页上时仍可按键平移海图。界面接收自身的滚轮和拖动操作，搜索或重命名输入框聚焦时优先处理文字输入。[地图镜头输入](docs/implemented/fleet-command-dock.md#地图镜头输入)
 - 舰船卡常驻显示月费，使用 `k` 或 `m` 缩写。两边可独立开启「详情」侧窗，单选时显示排水量、建成年或开工年和带费用类型的月费。详情千元以上统一使用 `k`，悬停可查看未缩写的金额。
 - 清选或多选时侧窗暂时收起，再次单选时自动显示。可按底部「详情」切换，或点侧窗的「×」关闭。右侧「详情」与「清选」「分配完工港」在同一行。
 
@@ -85,12 +86,12 @@ dotnet build -c Release
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
 | [docs/implemented/](docs/implemented/) | 已实现功能的规则、源码入口和验收记录，包括[智能归港](docs/implemented/fleet-split-return.md)。 |
 | [docs/planned/](docs/planned/) | 后续扩展规划与想法备忘。 |
-| [release/](release/) | 按版本存放安装包。[v0.6.0 ZIP](release/v0.6.0/CampaignFleetManagement-v0.6.0.zip) 内含 DLL 与[使用说明](release/v0.6.0/使用说明.txt)。 |
+| [release/](release/) | 按版本存放安装包。[v0.6.1 ZIP](release/v0.6.1/CampaignFleetManagement-v0.6.1.zip) 内含 DLL 与[使用说明](release/v0.6.1/使用说明.txt)。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
-v0.6.0 的验收记录包括战役实测、托管回归和安装包校验。历史版本的隔离存档及运行记录也可在同页查阅。[v0.6.0 验收记录](docs/implemented/fleet-page-performance.md#v060-界面与派令验证)
+镜头输入修复的战役实测、托管回归和包体校验记在 v0.6.1 验收节。历史版本的隔离存档及运行记录也可在同页查阅。[v0.6.1 验收记录](docs/implemented/fleet-page-performance.md#v061-地图镜头输入验证)
 
 [开发方案](docs/implemented/development-draft.md) · [界面绘制与图片素材接入](docs/implemented/ui-rendering.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)

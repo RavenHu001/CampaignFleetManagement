@@ -9,8 +9,9 @@ namespace CampaignFleetManagement;
 /// <summary>协调名册与原版地图、镜头和回合输入。</summary>
 internal static partial class FleetPanelInput
 {
-    [ThreadStatic] private static bool _insidePanelCameraUpdate;
+    [ThreadStatic] private static CameraInput _cameraInput;
     private static bool _loggedMapClick;
+    private record struct CameraInput(bool BlockMouse, bool BlockKeyboard);
 
     internal static void Install(HarmonyLib.Harmony harmony)
     {
@@ -18,7 +19,9 @@ internal static partial class FleetPanelInput
         // 原生 MapUI.<InitPortsUI>b__0 是地图旗标的点击回调。升级游戏后应复核这个生成的符号。
         var portClick = AccessTools.DeclaredMethod(typeof(MapUI.__c__DisplayClass65_0), "_InitPortsUI_b__0", new[] { typeof(PointerEventData) });
         var update = AccessTools.DeclaredMethod(typeof(Cam), nameof(Cam.Update));
-        var worldQuery = AccessTools.PropertyGetter(typeof(GameManager), nameof(GameManager.IsWorldMap));
+        var cameraMouse = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.CanHandleMouseInput), Type.EmptyTypes);
+        var cameraKeyboard = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.CanHandleKeyboardInput), Type.EmptyTypes);
+        var moveKeys = AccessTools.DeclaredMethod(typeof(Cam), nameof(Cam.GetKeyboardInputForMoveCam), new[] { typeof(bool), typeof(bool) });
         var menu = AccessTools.DeclaredMethod(typeof(Ui), nameof(Ui.ShowPopupMenuBasic), new[] { typeof(bool), typeof(string), typeof(bool) });
         var message = AccessTools.DeclaredMethod(typeof(Ui), nameof(Ui.ShowMessageGeneric),
             new[] { typeof(string), typeof(Il2CppSystem.Action), typeof(Il2CppSystem.Action), typeof(Il2CppSystem.Action) });
@@ -27,7 +30,7 @@ internal static partial class FleetPanelInput
         var nextTurn = AccessTools.DeclaredMethod(typeof(Ui), nameof(Ui.NextTurn), new[] { typeof(bool) });
         var mapInput = AccessTools.DeclaredMethod(typeof(CampaignMap), nameof(CampaignMap.DetectClick), Type.EmptyTypes);
         var unload = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.UnloadCampaign), Type.EmptyTypes);
-        if (worldClick == null || portClick == null || update == null || worldQuery == null
+        if (worldClick == null || portClick == null || update == null || cameraMouse == null || cameraKeyboard == null || moveKeys == null
             || menu == null || message == null || page == null || uiLate == null || nextTurn == null
             || mapInput == null || unload == null)
             throw new MissingMethodException("无法绑定舰队栏地图输入入口。");
@@ -49,12 +52,14 @@ internal static partial class FleetPanelInput
         harmony.Patch(page, postfix: checkMap);
         harmony.Patch(uiLate, postfix: checkMap);
         harmony.Patch(unload, prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(ResetConstruction)));
-        // 游戏和 TAF 镜头都单独检查 IsWorldMap。只在本次镜头更新内屏蔽属于面板的输入，
-        // 其余系统读取真实页签，且面板外的镜头拖动和滚轮仍由游戏处理。
+        // 原版和 TAF 都在 Cam.Update 内分别查询鼠标和键盘能否操作镜头。
+        // 将屏蔽范围限制在这次更新内，世界地图状态继续由游戏和选港入口维护。
         harmony.Patch(update,
             prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(BeginCamera)) { priority = Priority.First },
             finalizer: new HarmonyMethod(typeof(FleetPanelInput), nameof(EndCamera)));
-        harmony.Patch(worldQuery, postfix: new HarmonyMethod(typeof(FleetPanelInput), nameof(MapInput)) { priority = Priority.Last });
+        harmony.Patch(cameraMouse, postfix: new HarmonyMethod(typeof(FleetPanelInput), nameof(FilterCameraMouse)) { priority = Priority.Last });
+        harmony.Patch(cameraKeyboard, postfix: new HarmonyMethod(typeof(FleetPanelInput), nameof(FilterCameraKeyboard)) { priority = Priority.Last });
+        harmony.Patch(moveKeys, postfix: new HarmonyMethod(typeof(FleetPanelInput), nameof(AfterCameraMoveKeys)));
     }
 
     private static bool AllowClick()
@@ -165,19 +170,35 @@ internal static partial class FleetPanelInput
         Mod.Instance?.Construction?.Reset();
     }
 
-    private static void BeginCamera(out bool __state)
+    private static void BeginCamera(out CameraInput __state)
     {
-        __state = _insidePanelCameraUpdate;
+        __state = _cameraInput;
         var mod = Mod.Instance;
-        // 从空白海图开始的拖动即使经过面板也交给镜头。输入焦点仍优先，
-        // 避免用户正在编辑文本时触发镜头的键盘快捷键。
-        _insidePanelCameraUpdate = RightBackBlocksCamera || mod?.StandingFleets?.EditingText == true || mod?.Construction?.EditingText == true
+        // 从空白海图开始的拖动可经过面板。文本输入焦点优先于镜头的鼠标和键盘操作。
+        bool editingText = mod?.StandingFleets?.EditingText == true || mod?.Construction?.EditingText == true;
+        bool blockMouse = editingText || RightBackBlocksCamera
             || (!DraggingMapBack && (mod?.StandingFleets?.OwnsPointer == true || mod?.Construction?.OwnsPointer == true));
+        _cameraInput = new(blockMouse, editingText);
+        // TAF 的进行中拖动可跳过鼠标输入检查。面板接管时结束该镜头拖动。
+        if (blockMouse) Cam.IsDrag = false;
     }
-    private static void EndCamera(bool __state) => _insidePanelCameraUpdate = __state;
-    private static void MapInput(ref bool __result)
+
+    private static void EndCamera(CameraInput __state) => _cameraInput = __state;
+
+    private static void FilterCameraMouse(ref bool __result)
     {
-        if (_insidePanelCameraUpdate)
-            __result = false;
+        if (_cameraInput.BlockMouse) __result = false;
+    }
+
+    private static void FilterCameraKeyboard(ref bool __result)
+    {
+        if (_cameraInput.BlockKeyboard) __result = false;
+    }
+
+    private static void AfterCameraMoveKeys()
+    {
+        // 原版在读取移动键后又用键盘许可检查屏幕边缘平移。指针归面板时跳过这一步，
+        // 防止边缘平移覆盖已读取的键盘移动量。TAF 的战役镜头只做前一次查询。
+        if (_cameraInput.BlockMouse) _cameraInput.BlockKeyboard = true;
     }
 }

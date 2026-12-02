@@ -1,5 +1,11 @@
 # 更新日志
 
+## v0.6.1（2026-12-02）
+
+- 修复鼠标停在舰队栏、舰船名册或命令页上时键盘无法平移海图的问题。面板继续处理自身的鼠标操作，搜索和重命名输入框聚焦时优先接收文字输入。[地图镜头输入](docs/implemented/fleet-command-dock.md#地图镜头输入)
+
+[v0.6.1 ZIP](release/v0.6.1/CampaignFleetManagement-v0.6.1.zip) · [验收记录](docs/implemented/fleet-page-performance.md#v061-地图镜头输入验证)
+
 ## v0.6.0（2026-12-02）
 
 - 职责页增加按海上特遣舰队和在港泊地组织的总览。支持展开成员、双击定位和逐组设定，保留按选区批量设置。总览使用左侧滚动条。[职责总览](docs/implemented/fleet-role-command.md#职责总览)
