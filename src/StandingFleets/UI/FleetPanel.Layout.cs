@@ -60,7 +60,7 @@ internal sealed partial class FleetPanel
         && _controller.Catalog.Vessels.TryGetValue(_checked[0], out var row) && MatchesVessel(row) ? row : null;
 
     private bool InsideLayout(Vector2 p) => PickingMovement ? CommandStrip.Contains(p) || InfoStrip.Contains(p)
-        || PreviewBounds.Contains(p) : Dock.Contains(p) || (_expanded &&
+        || InsideMovePreview(p) : Dock.Contains(p) || (_expanded &&
         (Roster.Contains(p) || InfoStrip.Contains(p)
         || (HasCommandStrip && CommandStrip.Contains(p))
         || (_editor == Editor.Create && Creation.Contains(p))));
@@ -392,6 +392,8 @@ internal sealed partial class FleetPanel
             {
                 Control(new Rect(CommandStrip.x + 5, CommandStrip.y + 3, 165, 31),
                     WholeCommandFleet ? "移动整支舰队" : $"移动所选 {_checked.Count} 艘", BeginMovement);
+                if (fleet != null)
+                    Control(new Rect(CommandStrip.x + 176, CommandStrip.y + 3, 164, 31), "智能归港", BeginSplitReturn);
                 RefreshRoleSummary();
                 Control(RoleButton, _roleSummary, OpenRoleMenu, active: RoleMenuOpen);
             }
@@ -399,8 +401,11 @@ internal sealed partial class FleetPanel
                 Control(new Rect(CommandStrip.xMax - 182, CommandStrip.y + 3, 177, 31),
                     fleet.ReturnAfterRepair ? "修后自动归队 · 开" : "修后自动归队 · 关",
                     () => _controller.ToggleRepairReturn(fleet.Id), active: fleet.ReturnAfterRepair);
-            if (fleet?.ReturnTarget is { } home)
-                ui.Draw(new Rect(CommandStrip.x + 180, CommandStrip.y + 3, 510, 31), Panel,
+            if (fleet != null && _controller.SplitOverflowWarning(fleet.Id) is { } warning)
+                ui.Draw(new Rect(CommandStrip.x + 350, CommandStrip.y + 3, 341, 31), Warning,
+                    "  " + warning, 15);
+            else if (fleet?.ReturnTarget is { } home)
+                ui.Draw(new Rect(CommandStrip.x + 350, CommandStrip.y + 3, 341, 31), Panel,
                     "归队目标 · " + DestinationName(home), 15, ink: Muted);
         }
         var info = InfoStrip;

@@ -118,6 +118,7 @@ internal sealed partial class StandingFleetController
             _turn = turn;
             _nextRefresh = Time.unscaledTime + 3f;
             ProcessDeferredMoves();
+            if (pageVisible) RefreshSplitOverflow(data, player);
         }
         if (pageVisible)
         {

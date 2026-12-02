@@ -36,7 +36,7 @@ internal class MapPanelSurface
         internal readonly RectTransform Rect;
         internal readonly Image Background;
         internal TextMeshProUGUI? Label;
-        internal bool Clipped;
+        internal bool Clipped, Rotated;
 
         internal Tile(RectTransform rect)
         {
@@ -227,7 +227,7 @@ internal class MapPanelSurface
         new(bounds.x + margin, bounds.y + margin, bounds.width - 2 * margin, bounds.height - 2 * margin);
 
     internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
-        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false)
+        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false)
     {
         if (_used == _tiles.Count)
         {
@@ -235,6 +235,11 @@ internal class MapPanelSurface
             _tiles.Add(new Tile(rect));
         }
         var tile = _tiles[_used++];
+        if (tile.Rotated)
+        {
+            tile.Rect.localRotation = Quaternion.identity;
+            tile.Rotated = false;
+        }
         if (tile.Clipped != _clipBounds.HasValue)
         {
             tile.Clipped = _clipBounds.HasValue;
@@ -269,8 +274,22 @@ internal class MapPanelSurface
         text.fontSizeMin = System.Math.Max(10, size - 3);
         text.fontSizeMax = size;
         text.enableWordWrapping = wrap;
-        text.alignment = center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
+        text.alignment = right ? TextAlignmentOptions.MidlineRight
+            : center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
         text.text = label;
+    }
+
+    internal void MapSegment(Vector2 from, Vector2 to, Color color)
+    {
+        var delta = to - from;
+        var adjusted = new Vector2(delta.x, delta.y * (Screen.height / Height) / (Screen.width / Width));
+        float length = adjusted.magnitude;
+        if (length < 1) return;
+        var middle = (from + to) * .5f;
+        Draw(new Rect(middle.x - length * .5f, middle.y - 1, length, 2), color, raycast: false);
+        var tile = _tiles[_used - 1];
+        tile.Rect.localRotation = Quaternion.Euler(0, 0, -Mathf.Atan2(adjusted.y, adjusted.x) * Mathf.Rad2Deg);
+        tile.Rotated = true;
     }
 
     internal virtual void End()

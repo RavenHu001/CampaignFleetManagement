@@ -2,15 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace CampaignFleetManagement;
 
 // 使用战役地图的世界坐标。纯值对象可直接随名册快照保存，无需序列化 Unity 对象或航路。
 internal sealed record FleetDestination(float X, float Y, float Z, string? PortId = null);
-internal sealed record FleetVoyage(FleetDestination Destination, bool WholeFleet);
+internal sealed record FleetVoyage(FleetDestination Destination, bool WholeFleet,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SplitCenterId = null);
 
 // 待令按舰艇编号随战役保存，未编组舰也可以持有。记录仅包含不可变值。
-internal sealed record DeferredMove(FleetDestination Destination, string? FleetId, bool WholeFleet, string Reason, bool NeedsNewOrder = false, bool RepairReturn = false);
+internal sealed record DeferredMove(FleetDestination Destination, string? FleetId, bool WholeFleet, string Reason,
+    bool NeedsNewOrder = false, bool RepairReturn = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SplitCenterId = null);
 internal sealed record FleetSnapshot(StandingFleet[] Fleets, Dictionary<string, DeferredMove> Orders)
 {
     internal static FleetSnapshot Empty() => new(Array.Empty<StandingFleet>(), new());
@@ -60,7 +64,9 @@ internal sealed class FleetRoster
             if (fleet == null || !ValidId(fleet.Id) || !fleetIds.Add(fleet.Id)
                 || string.IsNullOrWhiteSpace(fleet.Name) || fleet.Members == null
                 || fleet.Members.Any(id => !ValidId(id) || !vesselIds.Add(id))
-                || fleet.Voyages == null || fleet.Voyages.Any(v => !fleet.Members.Contains(v.Key) || v.Value?.Destination == null)
+                || fleet.Voyages == null || fleet.Voyages.Any(v => !fleet.Members.Contains(v.Key) || v.Value?.Destination == null
+                    || (v.Value.SplitCenterId != null && (!v.Value.WholeFleet || string.IsNullOrWhiteSpace(v.Value.SplitCenterId)
+                        || string.IsNullOrWhiteSpace(v.Value.Destination.PortId))))
                 || (fleet.Flagship == null ? fleet.Members.Count != 0 : !fleet.Members.Contains(fleet.Flagship)))
                 throw new InvalidDataException("舰队名册包含无效的编号、重复归属或职务。");
         }

@@ -50,7 +50,8 @@ internal sealed partial class StandingFleetController
         var id = vessel.id.ToString();
         var owner = OwnerOf(id);
         if (owner == null || _roster.Find(owner) is not { } fleet
-            || !fleet.Voyages.TryGetValue(id, out var voyage) || voyage.WholeFleet) return null;
+            || !fleet.Voyages.TryGetValue(id, out var voyage)
+            || (voyage.WholeFleet && (voyage.SplitCenterId == null || !fleet.ReturnAfterRepair))) return null;
         return VoyageStatus(id, voyage) == "在途" ? voyage : null;
     }
 
@@ -63,8 +64,10 @@ internal sealed partial class StandingFleetController
             || _orders.ContainsKey(id) || (!fleet.ReturnAfterRepair && interrupted == null)) return;
         var destination = interrupted?.Destination ?? fleet.ReturnTarget;
         if (destination == null) return;
-        // 被送修打断的单舰令仍是玩家显式命令。其余成员才生成受开关控制的归队令。
-        _orders[id] = new(destination, owner, false, "等待修竣", RepairReturn: interrupted == null);
+        // 被送修打断的单舰令仍是显式命令。分港和普通归队令都受修后归队开关控制。
+        var splitCenter = interrupted?.SplitCenterId;
+        _orders[id] = new(destination, owner, splitCenter != null, "等待修竣",
+            RepairReturn: interrupted == null || splitCenter != null, SplitCenterId: splitCenter);
         Revision++;
     }
 

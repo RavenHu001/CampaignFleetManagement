@@ -10,9 +10,9 @@ using TaskForce = Il2Cpp.CampaignController.TaskForce;
 
 namespace CampaignFleetManagement;
 
-// 预览跨帧只保留稳定 ID。原版对象、路径和编队成员在确认当帧重新解析。
+// 派令预览只保存稳定 ID。确认时用实际舰艇重新组批，分港选点期间另行缓存原版航路。
 internal enum MovementAction { Sail, Redirect, Split, Docked, SameCourse, Wait }
-internal sealed record DepartureBatch(string Origin, MovementAction Action, string[] Members, string? Reason = null);
+internal sealed record DepartureBatch(string Origin, MovementAction Action, string[] Members, string? Reason = null, int? Turns = null);
 internal sealed record DeparturePreview(List<DepartureBatch> Batches, List<string> Lines, Dictionary<string, string> Rejected)
 {
     internal int Count => Batches.Sum(batch => batch.Members.Length);
@@ -35,7 +35,9 @@ internal sealed partial class StandingFleetController
     internal DeparturePreview PreviewDeparture(string? fleetId, string[] ids, FleetDestination destination) =>
         PlanDeparture(fleetId, ids, destination, new List<Route>());
 
-    private DeparturePreview PlanDeparture(string? fleetId, string[] ids, FleetDestination destination, List<Route> routes, bool automatic = false)
+    private DeparturePreview PlanDeparture(string? fleetId, string[] ids, FleetDestination destination, List<Route> routes,
+        bool automatic = false, SplitRouteCache? split = null, bool screenOnly = false,
+        IReadOnlyDictionary<string, VesselEntity>? vessels = null)
     {
         var data = CampaignController.Instance?.CampaignData;
         if (!_ready || _pending.HasValue || (!automatic && !CanUsePanel()) || data?.Pointer != _campaign)
@@ -65,7 +67,7 @@ internal sealed partial class StandingFleetController
         var origins = new Dictionary<(string Key, bool Submarine), Origin>();
         foreach (var member in ids)
         {
-            var vessel = Catalog.Resolve(member);
+            var vessel = vessels == null ? Catalog.Resolve(member) : vessels.GetValueOrDefault(member);
             if (OwnerOf(member) != fleetId || !vessel || vessel!.player?.Pointer != player.Pointer)
             {
                 rejected[member] = "舰船归属或状态已变化";
@@ -74,6 +76,8 @@ internal sealed partial class StandingFleetController
             }
             // 在途舰仍可保有母港引用，派令以当前特遣舰队为准。
             var group = vessel.IsInSea ? data!.GetTaskForce(vessel.SeaGroupId) : null;
+            // 原版 IsSailing 只检查 SailingTo 海区，返修或入港后仍可能保留旧值。
+            // 已确认在港时，普通移动和待令一律使用当前 PortLocation。
             var port = VesselCatalog.IsInPort(vessel) ? vessel.PortLocation : null;
             string? reason = null;
             string? wait = null;
@@ -98,13 +102,15 @@ internal sealed partial class StandingFleetController
                 if (automatic) wait = "等待出发位置就绪";
                 else reason = "无可用出发点";
             }
-            else if (group == null && vessel.IsSailing && !_orders.ContainsKey(member))
-                reason = "无可用出发点";
-            // 战损调回港口的舰船可保留旧 SailingTo 海区。已恢复行动、确实在港且有待令时，
-            // 以原版当前 PortLocation 为出发点，不把旧海区当作正在海上航行的特遣舰队。
-
             if (wait != null && Catalog.Vessels[member].IsSubmarine && !target && BeyondSubRange(port ?? group?.OriginPort, end, vessel.Range()))
                 reason = "超出潜艇航程";
+            // 分港预览只为已有可用出发点的待令承诺泊位，锁定解除后仍从实际位置复核。
+            if (wait != null && screenOnly && reason == null && split != null)
+            {
+                var start = group?.CurrentPosition() ?? (port ? port!.NearestNavmeshPoint : (Vector3?)null);
+                if (start == null) reason = "无可用出发点";
+                else if (split.Find(start.Value, end, player) == null) reason = "无可用航路";
+            }
             if (reason != null)
             {
                 rejected[member] = reason;
@@ -126,23 +132,23 @@ internal sealed partial class StandingFleetController
 
         foreach (var (key, source) in origins)
         {
-            var failure = PrepareRoute(key.Submarine, source, player, target, end, routes, out var action);
-            if (automatic && failure != null && source.Ships.Count > 1)
+            var failure = PrepareRoute(key.Submarine, source, player, target, end, routes, out var action, out var turns, split, screenOnly);
+            if ((automatic || split != null) && failure != null && source.Ships.Count > 1)
             {
-                // 不同时间下达的待令可能在同一次检查恢复。合批超额或航程不同，
+                // 待令恢复或分港时，来自同一位置的舰艇可能合批超额。
                 // 不能让本可单独行动的舰艇连带失败；仅在合批不成立时逐舰复核。
                 foreach (var ship in source.Ships)
                 {
                     var single = new Origin(source.Port, source.Group, new() { ship });
-                    var singleFailure = PrepareRoute(key.Submarine, single, player, target, end, routes, out var singleAction);
-                    AddResult(key.Key, single, singleFailure, singleAction);
+                    var singleFailure = PrepareRoute(key.Submarine, single, player, target, end, routes, out var singleAction, out var singleTurns, split, screenOnly);
+                    AddResult(key.Key, single, singleFailure, singleAction, singleTurns);
                 }
             }
-            else AddResult(key.Key, source, failure, action);
+            else AddResult(key.Key, source, failure, action, turns);
         }
         return new(batches, lines, rejected);
 
-        void AddResult(string originKey, Origin source, string? failure, MovementAction action)
+        void AddResult(string originKey, Origin source, string? failure, MovementAction action, int? turns)
         {
             string detail = failure ?? action switch
             {
@@ -151,22 +157,24 @@ internal sealed partial class StandingFleetController
             };
             lines.Add($"{source.Name} · {source.Ships.Count} 艘 · {detail}");
             if (failure == null)
-                batches.Add(new(originKey, action, source.Ships.Select(v => v.id.ToString()).ToArray()));
+                batches.Add(new(originKey, action, source.Ships.Select(v => v.id.ToString()).ToArray(), Turns: turns));
             else foreach (var vessel in source.Ships) rejected[vessel.id.ToString()] = failure;
         }
     }
 
     private static string? PrepareRoute(bool submarine, Origin source, Player player, PortElement? target,
-        Vector3 end, List<Route> routes, out MovementAction action)
+        Vector3 end, List<Route> routes, out MovementAction action, out int? turns, SplitRouteCache? cache, bool screenOnly)
     {
+        turns = null;
         var group = source.Group;
         bool split = group != null && group.Vessels.Count != source.Ships.Count;
         action = group == null ? MovementAction.Sail : split ? MovementAction.Split : MovementAction.Redirect;
         // 重发已在执行的航令无须再次拆队。海点和同处的港口必须区分，后者要执行入港。
-        if (group != null && (target ? group.To?.Id == target!.Id : !group.To
+        if (group != null && (target ? (cache == null ? group.To : ActiveArrival(group))?.Id == target!.Id : !group.To
             && (group.Path is { Count: > 0 } && group.IsMoving() ? group.ToPosition == end : Near(group.CurrentPosition(), end))))
         {
             action = MovementAction.SameCourse;
+            if (cache != null) turns = Math.Max(1, group.Path.Count - group.CurrentPositionIndex - 1);
             return null;
         }
 
@@ -187,8 +195,9 @@ internal sealed partial class StandingFleetController
         // 该构建的托管 RequestPath(out PathResult) 无法封送含多个引用的值类型。
         // 沿用原版的导航网格入口、完整航路和每回合分段，不移动原版地图当前选区。
         var start = group?.CurrentPosition() ?? source.Port!.NearestNavmeshPoint;
-        var full = Pathfinding.Find(start, end, out bool reachable, player, false);
-        if (!reachable || full == null || full.Count == 0) return "无可用航路";
+        var full = cache == null ? FindMovePath(start, end, player) : cache.Find(start, end, player);
+        if (full == null) return "无可用航路";
+        if (screenOnly) return null;
         MapPath byTurn;
         Segments segments;
         if (full.Count == 1)
@@ -203,10 +212,27 @@ internal sealed partial class StandingFleetController
             segments.Add(full);
             full = byTurn;
         }
-        else byTurn = Pathfinding.SimplifiedPath(full, speed, out segments, out _);
+        else
+        {
+            // 每个原版编队单独持有可变航路。缓存只在预览里公用这段原始几何。
+            if (cache != null)
+            {
+                var copy = new MapPath(full.Count);
+                for (int i = 0; i < full.Count; i++) copy.Add(full[i]);
+                full = copy;
+            }
+            byTurn = Pathfinding.SimplifiedPath(full, speed, out segments, out _);
+        }
         if (byTurn == null || byTurn.Count < 2 || segments == null) return "无可用航段";
+        turns = segments.Count;
         routes.Add(new(source, ships, target ? Move.Port(target!) : Move.Position(end), full, byTurn, segments));
         return null;
+    }
+
+    private static MapPath? FindMovePath(Vector3 start, Vector3 end, Player player)
+    {
+        var full = Pathfinding.Find(start, end, out bool reachable, player, false);
+        return reachable && full is { Count: > 0 } ? full : null;
     }
 
     private static bool BeyondSubRange(PortElement? home, Vector3 end, float range)
@@ -293,7 +319,8 @@ internal sealed partial class StandingFleetController
         return true;
     }
 
-    private List<string> ExecuteRoutes(DeparturePreview current, List<Route> routes, out List<string> errors)
+    private List<string> ExecuteRoutes(DeparturePreview current, List<Route> routes, out List<string> errors,
+        string? expectedPort = null)
     {
         var accepted = current.Batches.Where(b => b.Action is MovementAction.Docked or MovementAction.SameCourse)
             .SelectMany(b => b.Members).ToList();
@@ -303,6 +330,7 @@ internal sealed partial class StandingFleetController
             try
             {
                 var group = ApplyRoute(route);
+                if (expectedPort != null) continue; // 在 finally 中按原版实时结果核对分港派令。
                 if (group == null) { errors.Add(route.Source.Name + "未接受"); continue; }
                 foreach (var vessel in route.Source.Ships)
                     if (vessel.SeaGroupId.Equals(group.Id)) accepted.Add(vessel.id.ToString());
@@ -312,16 +340,39 @@ internal sealed partial class StandingFleetController
                 errors.Add(route.Source.Name + "派令异常");
                 _mod.LoggerInstance.Warning($"[Fleet] {route.Source.Name}: {ex}");
             }
+            finally
+            {
+                if (expectedPort != null)
+                {
+                    int received = 0;
+                    try
+                    {
+                        var data = CampaignController.Instance.CampaignData;
+                        foreach (var vessel in route.Source.Ships)
+                            if ((VesselCatalog.IsInPort(vessel) && vessel.PortLocation?.Id == expectedPort)
+                                || (vessel.IsInSea && data.GetTaskForce(vessel.SeaGroupId) is { } actual
+                                    && actual.Vessels.Contains(vessel) && actual.To?.Id == expectedPort && actual.Path is { Count: > 0 }))
+                            {
+                                accepted.Add(vessel.id.ToString());
+                                received++;
+                            }
+                    }
+                    catch (Exception ex) { _mod.LoggerInstance.Warning($"[Fleet] Read split route to {expectedPort}: {ex}"); }
+                    if (received != route.Source.Ships.Count)
+                        errors.Add($"{route.Source.Name} · {route.Source.Ships.Count - received} 艘未确认接令");
+                }
+            }
         }
         return accepted;
     }
 
-    private void RecordExecution(StandingFleet? fleet, FleetDestination destination, bool whole, List<string> accepted)
+    private void RecordExecution(StandingFleet? fleet, FleetDestination destination, bool whole, List<string> accepted,
+        string? splitCenterId = null)
     {
         foreach (var member in accepted)
         {
             _orders.Remove(member);
-            if (fleet != null) fleet.Voyages[member] = new(destination, whole);
+            if (fleet != null) fleet.Voyages[member] = new(destination, whole, splitCenterId);
         }
     }
 

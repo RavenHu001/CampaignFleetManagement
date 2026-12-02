@@ -34,6 +34,8 @@ internal sealed partial class FleetPanel
     private Rect PreviewBounds => new(CommandStrip.x, CommandStrip.y - PreviewRows * 25,
         CommandStrip.width, PreviewRows * 25);
     private int PreviewRows => Math.Min(5, _preview?.Lines.Count ?? 0);
+    private bool InsideMovePreview(Vector2 point) => _splitPicking
+        ? SplitTableBounds.Contains(point) || SplitDetailsBounds.Contains(point) : PreviewBounds.Contains(point);
 
     private void BeginMovement()
     {
@@ -52,6 +54,7 @@ internal sealed partial class FleetPanel
 
     private void EndMovement()
     {
+        if (_splitPicking) EndSplitReturn();
         _moveIds = null;
         _destination = null;
         _marker = null;
@@ -71,23 +74,45 @@ internal sealed partial class FleetPanel
             EndMovement();
             return;
         }
-        if (wheel != 0 && PreviewBounds.Contains(p) && _preview != null)
-        {
-            _previewOffset = Math.Clamp(_previewOffset + (wheel > 0 ? -1 : 1), 0, _preview.Lines.Count - PreviewRows);
-            _dirty = true;
-        }
         if (down)
         {
             _moveButton = hit;
             _movePress = hit != null || (!Inside(p) && !OverGameUi(p)) ? p : null;
+            if (hit?.Track is { } pressedTrack)
+            {
+                ScrollTo(pressedTrack, p, begin: true);
+                return;
+            }
+        }
+        if (_moveButton?.Track is { } track)
+        {
+            if (held || up) ScrollTo(track, p, begin: false);
+            if (up || !held)
+            {
+                _moveButton = null;
+                _movePress = null;
+                _releaseFrame = Time.frameCount;
+            }
+            return;
+        }
+        if (wheel != 0 && InsideMovePreview(p))
+        {
+            int step = wheel > 0 ? -1 : 1;
+            if (_splitPicking) ScrollSplitPreview(p, step);
+            else
+            {
+                _previewOffset = Math.Clamp(_previewOffset + step, 0, (_preview?.Lines.Count ?? 0) - PreviewRows);
+                _dirty = true;
+            }
         }
         if (_movePress is not { } start) return;
-        if (PastDragThreshold(start, p) || (!held && !up && !down)) { _movePress = null; return; }
+        if (PastDragThreshold(start, p) || (!held && !up && !down)) { _movePress = null; _moveButton = null; return; }
         if (!up) return;
         _movePress = null;
-        if (_moveButton != null)
+        if (_moveButton is { } source)
         {
-            if (hit?.Bounds == _moveButton.Bounds) hit.Click?.Invoke();
+            _moveButton = null;
+            if (hit?.Bounds == source.Bounds && hit.Id == source.Id) hit.Click?.Invoke();
             _releaseFrame = Time.frameCount;
             return;
         }
@@ -100,7 +125,7 @@ internal sealed partial class FleetPanel
         {
             var port = CampaignMap.Instance!.ClickOnPort(point.point);
             if (port) PickPort(port!);
-            else PreviewMovement(point.point);
+            else if (!_splitPicking) PreviewMovement(point.point);
         }
     }
 
@@ -124,6 +149,7 @@ internal sealed partial class FleetPanel
     {
         if (!PickingMovement) return;
         _portClickFrame = Time.frameCount;
+        if (_splitPicking) { PickSplitCenter(port); return; }
         var point = port.WorldCoord;
         PreviewDestination(new(point.x, point.y, point.z, port.Id));
     }
@@ -178,6 +204,7 @@ internal sealed partial class FleetPanel
 
     private void UpdateMoveMarker()
     {
+        if (_splitPicking) return;
         Vector2? next = null;
         if (_destination is { } point && Camera.main is { } camera)
         {
@@ -189,6 +216,7 @@ internal sealed partial class FleetPanel
 
     private void DrawMovePicker()
     {
+        if (_splitPicking) { DrawSplitPicker(); return; }
         var ui = _surface!;
         if (_marker is { } marker)
             ui.Draw(new Rect(marker.x - 11, marker.y - 11, 22, 22), Active, "+", 19, true, raycast: false);
