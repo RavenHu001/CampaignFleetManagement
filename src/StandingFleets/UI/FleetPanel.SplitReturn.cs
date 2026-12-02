@@ -34,14 +34,12 @@ internal sealed partial class FleetPanel
 
     private void BeginSplitReturn()
     {
-        if (CurrentFleet is not { Members.Count: > 0 } fleet || !HasMoveCommand) return;
-        BeginMovement();
-        _moveIds = fleet.Members.ToArray();
-        _moveWhole = true;
+        if (CurrentFleet is not { Members.Count: > 0 } || !HasMoveCommand) return;
+        BeginMovement(CommandScopeFor(FleetCommand.SplitReturn));
         _splitPicking = true;
         _splitRange = 500;
         _splitStrategy = SplitReturnStrategy.Concentrate;
-        _splitMessage = "在地图上选择本国港口作为中心港。";
+        _splitMessage = "";
     }
 
     private void EndSplitReturn()
@@ -110,7 +108,7 @@ internal sealed partial class FleetPanel
                     if (confirm && ready.Count > 0 && ready.StillMatches(_splitPreview!))
                     {
                         if (_controller.DispatchSplitReturn(_fleet!, _moveIds!, center, ready, _splitRoutes!))
-                            EndMovement();
+                            CloseCommand();
                         else
                         {
                             StartSplitPreview(freshRoutes: true);
@@ -173,15 +171,20 @@ internal sealed partial class FleetPanel
     private void DrawSplitPicker()
     {
         var ui = _surface!;
-        DrawSplitMap(ui);
-        ui.Frame(CommandStrip);
-        var cancel = new Rect(CommandStrip.x + 5, CommandStrip.y + 3, 66, 31);
-        Control(cancel, "取消", EndMovement);
+        bool canConfirm = _splitWork == null && _splitPreview?.Count > 0;
+        DrawCommandPage("智能归港", _moveWhole, _moveIds!.Length, "中心港",
+            _destination is { } center ? DestinationName(center) : "待选", _splitMessage, _splitConfirming ? "正在复核…" : "确认归港",
+            () => StartSplitPreview(freshRoutes: true, confirm: true), canConfirm);
+        var body = CommandBody;
+        const float labelWidth = 72;
+        float x = body.x + labelWidth, y = body.y;
+        ui.Draw(new Rect(body.x, y, labelWidth - 4, 28), Panel, "参考半径", 13, ink: Muted);
+        float width = (body.width - labelWidth + 4) / SplitRanges.Length;
         for (int i = 0; i < SplitRanges.Length; i++)
         {
             int range = SplitRanges[i];
-            var label = range == 0 ? "仅中心港" : $"{range:N0} 公里";
-            Control(new Rect(cancel.xMax + 7 + i * 106, cancel.y, 101, 31), label, () =>
+            string label = range == 0 ? "仅中心港" : $"{range:N0} 公里";
+            Control(new Rect(x + i * width, y, width - 4, 28), label, () =>
             {
                 if (_splitRange == range) return;
                 _splitRange = range;
@@ -189,16 +192,23 @@ internal sealed partial class FleetPanel
                 _dirty = true;
             }, active: _splitRange == range);
         }
-        Control(new Rect(CommandStrip.x + 614, cancel.y, 112, 31), "集中驻泊", () => ChangeStrategy(SplitReturnStrategy.Concentrate),
-            active: _splitStrategy == SplitReturnStrategy.Concentrate);
-        Control(new Rect(CommandStrip.x + 732, cancel.y, 112, 31), "均衡港容", () => ChangeStrategy(SplitReturnStrategy.Balance),
-            active: _splitStrategy == SplitReturnStrategy.Balance);
-        bool canConfirm = _splitWork == null && _splitPreview?.Count > 0;
-        Control(new Rect(CommandStrip.xMax - 176, cancel.y, 170, 31), _splitConfirming ? "正在复核…" : "确认智能归港",
-            () => StartSplitPreview(freshRoutes: true, confirm: true), active: canConfirm, enabled: canConfirm);
+        y += 32;
+        ui.Draw(new Rect(body.x, y, labelWidth - 4, 28), Panel, "分配策略", 13, ink: Muted);
+        Control(new Rect(x, y, 114, 28), "集中驻泊",
+            () => ChangeStrategy(SplitReturnStrategy.Concentrate), active: _splitStrategy == SplitReturnStrategy.Concentrate);
+        Control(new Rect(x + 118, y, 114, 28), "均衡港容",
+            () => ChangeStrategy(SplitReturnStrategy.Balance), active: _splitStrategy == SplitReturnStrategy.Balance);
         if (_destination != null && _splitRange > 0)
-            ui.Draw(new Rect(CommandStrip.x + 851, cancel.y, 109, 31), Panel, "直线参考圈", 14, true, ink: Muted);
-        DrawSplitSummary(ui);
+            ui.Draw(new Rect(x + 236, y, body.xMax - x - 236, 28), Panel, "地图圆环为直线范围", 13, ink: Muted);
+
+        var summary = new Rect(body.x, body.y + 69, body.width, 42);
+        if (_splitPreview is not { } plan)
+        {
+            DrawCommandEmpty(summary, _destination == null ? "在海图选择中心港" : "等待分配结果",
+                _destination == null ? "左键选择本国港口。这一页会列出分配港、预计港容和舰艇明细。" : "分配会按所选半径和策略计算。");
+            return;
+        }
+        DrawSplitSummary(summary, plan);
         DrawSplitPreview(ui);
     }
 
@@ -248,10 +258,8 @@ internal sealed partial class FleetPanel
         foreach (var point in SplitFlagPoints(camera, center))
             ui.Draw(new Rect(point.x - 11, point.y - 11, 22, 22), Active, "+", 19, true, raycast: false);
 
-        // 展开详情以后，把靠近底栏的标签让到港旗另一侧，保留完整的容量数字。
-        var labels = new List<Rect> { CommandStrip, InfoStrip };
-        if (SplitTableBounds is { height: > 0 } table) labels.Add(table);
-        if (SplitDetailsBounds is { height: > 0 } details) labels.Add(details);
+        // 地图港口标签避开左侧信息页和底部指挥台。
+        var labels = new List<Rect> { Roster, CommandStrip, Dock };
         var pointer = Pointer();
         foreach (var port in _splitAssigned)
             foreach (var point in SplitFlagPoints(camera, port.Destination))

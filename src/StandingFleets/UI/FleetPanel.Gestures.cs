@@ -24,8 +24,8 @@ internal sealed partial class FleetPanel
     private int _dragRevision = -1, _escapeFrame = -1;
 
     // UI 和原版菜单可能以不同顺序轮询同一次 Esc。处理后保留帧号，让原版不会再打开暂停菜单。
-    internal bool WantsEscape => _visible && (PickingMovement || _captured || _rightCaptured || _context != null
-        || _fleetManagement != null || TypeMenuOpen || RoleMenuOpen || _sortMenuOpen
+    internal bool WantsEscape => _visible && (CommandOpen || _captured || _rightCaptured || _context != null
+        || _fleetManagement != null || TypeMenuOpen || _sortMenuOpen
         || _editor != Editor.None || _details.Bounds.HasValue || EditingText || _textWasFocused || _escapeFrame == Time.frameCount);
 
     private void PointerInput()
@@ -39,8 +39,7 @@ internal sealed partial class FleetPanel
         {
             // 鼠标停在右侧时仍可退出左侧的活动菜单。只转发已归属左侧的按键。
             if (escape && WantsEscape) FeedPointer(pointer, false, false, false, false, false, false, true, 0);
-            // 点击在建舰名册时，交由右侧处理本次手势，同时收起职责浮层。
-            if (RoleMenuOpen && (leftDown || rightDown)) CloseRoleMenu();
+            // 点击在建舰名册时，交由右侧处理本次手势。
             if (_sortMenuOpen && (leftDown || rightDown)) CloseSortMenu();
             return;
         }
@@ -54,6 +53,12 @@ internal sealed partial class FleetPanel
         bool rightHeld, bool rightUp, bool escape, float wheel)
     {
         if (!_visible) return;
+        if (CommandOpen)
+        {
+            if (!escape && HandleCommandMapRightClick(p, rightDown, rightHeld, rightUp)) return;
+            CommandPointer(p, HitAt(p), leftDown, leftHeld, leftUp, escape, wheel);
+            return;
+        }
         // 帧率低时，迟到的第二次按下可能是本帧收到的第一个事件。
         if (leftDown)
         {
@@ -62,16 +67,10 @@ internal sealed partial class FleetPanel
             if (_dirty) Render();
         }
         var hit = HitAt(p);
-        if (PickingMovement)
-        {
-            MovePointer(p, hit, leftDown, leftHeld, leftUp, escape, wheel);
-            return;
-        }
         if (escape && WantsEscape)
         {
             _escapeFrame = Time.frameCount;
             if (_captured || _rightCaptured) { CancelRowClick(); CancelIntention(); }
-            else if (RoleMenuOpen) CloseRoleMenu();
             else if (_context != null) CloseContext();
             else if (_fleetManagement != null) CloseFleetManagement();
             else if (TypeMenuOpen) CloseTypeMenu();
@@ -112,11 +111,7 @@ internal sealed partial class FleetPanel
         if (wheel != 0 && !_sortMenuOpen && _context == null && _fleetManagement == null && _pressed?.Track == null)
         {
             int step = wheel > 0 ? -1 : 1;
-            if (RoleMenuOpen)
-            {
-                if (!_roleReview.HasValue && RoleBounds.Contains(p)) ScrollRoles(_roleOffset + step);
-            }
-            else if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
+            if (TypeMenuOpen && TypeMenuContains(p)) { _typeOffset += step; _dirty = true; }
             else if (!TypeMenuOpen)
             {
                 if (_editor == Editor.ScrapShip && ManagementBounds.Contains(p)) SetScrapOffset(_scrapOffset + step);
@@ -222,11 +217,6 @@ internal sealed partial class FleetPanel
             CloseSortMenu();
             popupDismissed = true;
         }
-        if (RoleMenuOpen && !RoleBounds.Contains(p) && !RoleButton.Contains(p))
-        {
-            CloseRoleMenu();
-            popupDismissed = true;
-        }
         if (_context != null && !_context.Bounds.Contains(p))
         {
             CloseContext();
@@ -258,14 +248,37 @@ internal sealed partial class FleetPanel
         if (hit?.Track is { } track) ScrollTo(track, p, begin: true);
     }
 
+    private bool HandleCommandMapRightClick(Vector2 p, bool down, bool held, bool up)
+    {
+        if (down && _commandPress == null
+            && !Inside(p) && !OverGameUi(p))
+            _commandRightPress = p;
+        if (_commandRightPress is not { } start) return false;
+        if (PastDragThreshold(start, p) || (!held && !down && !up))
+        {
+            _commandRightPress = null;
+            return true;
+        }
+        if (up)
+        {
+            _commandRightPress = null;
+            if (!Inside(p) && !OverGameUi(p))
+            {
+                CloseCommand();
+                // 松手帧仍由 Mod 消费，避免同一次右键进入原版地图操作。
+                _releaseFrame = Time.frameCount;
+            }
+        }
+        return true;
+    }
+
     private void StartRightPress(Vector2 p, Hit? hit)
     {
-        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !RoleMenuOpen && !_sortMenuOpen && !Inside(p)) return;
+        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !_sortMenuOpen && !Inside(p)) return;
         _rightCaptured = true;
         _rightOrigin = null;
         _rightPress = p;
         if (_captured) { CancelIntention(); return; }
-        if (RoleMenuOpen) { CloseRoleMenu(); return; }
         if (_sortMenuOpen) { CloseSortMenu(); return; }
         if (_context != null) { CloseContext(); return; }
         if (_fleetManagement != null) { CloseFleetManagement(); return; }

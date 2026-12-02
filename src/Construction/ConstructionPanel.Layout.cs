@@ -28,8 +28,7 @@ internal sealed partial class ConstructionPanel
         get
         {
             if (!_visible || !_open) return null;
-            bool canShow = _selected.Count == 1 && !HasOrder && !HasAction && !_sortMenuOpen && !_typeMenu
-                && _mod.StandingFleets?.BlocksConstructionDetails != true;
+            bool canShow = _selected.Count == 1 && !HasOrder && !HasAction && !_sortMenuOpen && !_typeMenu;
             return new(_panel.xMin, canShow ? _details.Priority : 0);
         }
     }
@@ -64,25 +63,10 @@ internal sealed partial class ConstructionPanel
 
         float panelWidth = Math.Min(458, left - 2 * margin);
         if (panelWidth < 300) return false;
-        const float panelBottom = 861, panelHeight = 500;
+        const float panelBottom = FleetPanel.CommandTop - 4, panelHeight = 500;
         float top = Math.Clamp(entry.yMax - 405, 101, panelBottom - panelHeight);
         panel = new Rect(left - margin - panelWidth, top, panelWidth, panelHeight);
         return true;
-    }
-
-    private static Rect ScreenBounds(RectTransform rect)
-    {
-        var canvas = rect.GetComponentInParent<Canvas>();
-        var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
-        var area = rect.rect;
-        Vector2 Corner(float x, float y) => FromScreen(RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(x, y, 0)));
-        var a = Corner(area.xMin, area.yMin);
-        var b = Corner(area.xMin, area.yMax);
-        var c = Corner(area.xMax, area.yMin);
-        var d = Corner(area.xMax, area.yMax);
-        var min = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d));
-        var max = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
-        return Rect.MinMaxRect(Mathf.Round(min.x), Mathf.Round(min.y), Mathf.Round(max.x), Mathf.Round(max.y));
     }
 
     private void Render()

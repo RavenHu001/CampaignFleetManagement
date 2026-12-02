@@ -9,7 +9,6 @@ namespace CampaignFleetManagement;
 
 internal sealed partial class FleetPanel
 {
-    private static readonly Rect CommandStrip = new(418, 881, 1142, 37);
     private bool HasMoveCommand => _expanded && _editor == Editor.None && (_fleet == null ? _checked.Count > 0 : CurrentFleet?.Members.Count > 0);
     internal bool PickingMovement => _moveIds != null;
     // 以完整编制判断全选，搜索或舰种过滤只改变可见行。
@@ -23,32 +22,21 @@ internal sealed partial class FleetPanel
     }
     private string[]? _moveIds;
     private bool _moveWhole;
-    private Vector2? _movePress;
-    private Hit? _moveButton;
     private FleetDestination? _destination;
     private int _portClickFrame = -1;
     private DeparturePreview? _preview;
     private string _moveTip = "";
     private int _previewOffset;
     private Vector2? _marker;
-    private Rect PreviewBounds => new(CommandStrip.x, CommandStrip.y - PreviewRows * 25,
-        CommandStrip.width, PreviewRows * 25);
-    private int PreviewRows => Math.Min(5, _preview?.Lines.Count ?? 0);
-    private bool InsideMovePreview(Vector2 point) => _splitPicking
-        ? SplitTableBounds.Contains(point) || SplitDetailsBounds.Contains(point) : PreviewBounds.Contains(point);
+    private const float MovePreviewRowHeight = 30;
+    private static Rect PreviewBounds => new(CommandBody.x, CommandBody.y + 77, CommandBody.width, 180);
+    private int PreviewRows => Math.Min(6, _preview?.Lines.Count ?? 0);
 
-    private void BeginMovement()
+    private void BeginMovement(FleetCommandScope scope)
     {
-        if (!HasMoveCommand) return;
-        var scope = CommandScope();
         _moveWhole = scope.WholeFleet;
         _moveIds = scope.Members;
-        CloseRoleMenu();
-        CloseSortMenu();
-        EndTextInput();
-        CloseContext();
-        CloseTypeMenu();
-        _moveTip = "点击海面或港口选择目的地，可拖动或缩放地图。";
+        _moveTip = "";
         _dirty = true;
     }
 
@@ -58,65 +46,63 @@ internal sealed partial class FleetPanel
         _moveIds = null;
         _destination = null;
         _marker = null;
-        _movePress = null;
-        _moveButton = null;
         _preview = null;
         _previewOffset = 0;
         _dirty = true;
     }
 
     // 选点使用独立的按下/松手状态，拖图和滚轮仍交给地图镜头。
-    private void MovePointer(Vector2 p, Hit? hit, bool down, bool held, bool up, bool escape, float wheel)
+    private void CommandPointer(Vector2 p, Hit? hit, bool down, bool held, bool up, bool escape, float wheel)
     {
         if (escape)
         {
             _escapeFrame = Time.frameCount;
-            EndMovement();
+            CloseCommand();
             return;
         }
         if (down)
         {
-            _moveButton = hit;
-            _movePress = hit != null || (!Inside(p) && !OverGameUi(p)) ? p : null;
+            _commandButton = hit;
+            _commandPress = hit != null || (PickingMovement && !Inside(p) && !OverGameUi(p)) ? p : null;
             if (hit?.Track is { } pressedTrack)
             {
                 ScrollTo(pressedTrack, p, begin: true);
                 return;
             }
         }
-        if (_moveButton?.Track is { } track)
+        if (_commandButton?.Track is { } track)
         {
             if (held || up) ScrollTo(track, p, begin: false);
             if (up || !held)
             {
-                _moveButton = null;
-                _movePress = null;
+                ClearCommandPress();
                 _releaseFrame = Time.frameCount;
             }
             return;
         }
-        if (wheel != 0 && InsideMovePreview(p))
+        if (wheel != 0)
         {
-            int step = wheel > 0 ? -1 : 1;
-            if (_splitPicking) ScrollSplitPreview(p, step);
-            else
+            if (Dock.Contains(p)) ScrollCards(-wheel * CardStride / 2);
+            else if (Roster.Contains(p))
             {
-                _previewOffset = Math.Clamp(_previewOffset + step, 0, (_preview?.Lines.Count ?? 0) - PreviewRows);
-                _dirty = true;
+                int step = wheel > 0 ? -1 : 1;
+                if (_splitPicking) ScrollSplitPreview(p, step);
+                else if (RoleMenuOpen && _roleReview == null && CommandBody.Contains(p)) ScrollRoles(_roleOffset + step);
+                else if (PickingMovement && PreviewBounds.Contains(p)) SetMovePreviewOffset(_previewOffset + step);
             }
         }
-        if (_movePress is not { } start) return;
-        if (PastDragThreshold(start, p) || (!held && !up && !down)) { _movePress = null; _moveButton = null; return; }
+        if (_commandPress is not { } start) return;
+        if (PastDragThreshold(start, p) || (!held && !up && !down)) { ClearCommandPress(); return; }
         if (!up) return;
-        _movePress = null;
-        if (_moveButton is { } source)
+        _commandPress = null;
+        if (_commandButton is { } source)
         {
-            _moveButton = null;
+            _commandButton = null;
             if (hit?.Bounds == source.Bounds && hit.Id == source.Id) hit.Click?.Invoke();
             _releaseFrame = Time.frameCount;
             return;
         }
-        if (Inside(p) || OverGameUi(p) || _portClickFrame == Time.frameCount) return;
+        if (!PickingMovement || Inside(p) || OverGameUi(p) || _portClickFrame == Time.frameCount) return;
         // 沿用地图摄像机和真实地图碰撞体，避免读到上一帧的 lastMousePosition。
         var camera = Camera.main;
         var collider = CampaignMap.Instance?.Collider;
@@ -163,8 +149,7 @@ internal sealed partial class FleetPanel
             _preview = _controller.PreviewDeparture(_fleet, _moveIds!, point);
             _destination = point;
             _previewOffset = 0;
-            _moveTip = $"{DestinationName(point)} · 立即 {_preview.Count - _preview.Waiting} · 待执行 {_preview.Waiting} · 无法执行 {_moveIds!.Length - _preview.Count}";
-            if (_preview.Lines.Count > PreviewRows) _moveTip += " · 滚轮查看各批";
+            _moveTip = _preview.Count == 0 ? "当前目标没有可接令舰艇。" : "";
         }
         catch (Exception ex)
         {
@@ -182,7 +167,7 @@ internal sealed partial class FleetPanel
         try
         {
             if (_controller.Dispatch(_fleet, _moveIds!, _moveWhole, point, _preview, out var current))
-                EndMovement();
+                CloseCommand();
             else
             {
                 _preview = current;
@@ -216,19 +201,62 @@ internal sealed partial class FleetPanel
 
     private void DrawMovePicker()
     {
-        if (_splitPicking) { DrawSplitPicker(); return; }
         var ui = _surface!;
         if (_marker is { } marker)
             ui.Draw(new Rect(marker.x - 11, marker.y - 11, 22, 22), Active, "+", 19, true, raycast: false);
-        ui.Frame(CommandStrip);
-        Control(new Rect(CommandStrip.x + 5, CommandStrip.y + 3, 105, 31), "取消", EndMovement);
-        if (_preview?.Count > 0)
-            Control(new Rect(CommandStrip.x + 115, CommandStrip.y + 3, 155, 31), "确认移动", ConfirmMovement, active: true);
-        ui.Frame(InfoStrip);
-        ui.Draw(Inset(InfoStrip, 3), Panel, $"  {CurrentFleet?.Name ?? "未编组"} · {(_moveWhole ? "整队" : "所选")} {_moveIds!.Length} 艘　{_moveTip}", 16);
-        if (PreviewRows != 0) ui.Frame(PreviewBounds);
+        var plan = _preview;
+        DrawCommandPage("移动舰队", _moveWhole, _moveIds!.Length, "目的地",
+            _destination is { } target ? DestinationName(target) : "待选", _moveTip, "确认移动", ConfirmMovement, plan?.Count > 0);
+        if (plan == null)
+        {
+            DrawCommandEmpty(CommandBody, "在海图选择目的地", "左键选择海面或港口。选定后，这里会列出调遣批次及无法接令的原因。");
+            return;
+        }
+
+        var body = CommandBody;
+        int waiting = plan.Waiting;
+        int needsNoOrder = plan.Batches.Where(batch => batch.Action is MovementAction.Docked or MovementAction.SameCourse)
+            .Sum(batch => batch.Members.Length);
+        float metricWidth = (body.width - 12) / 4;
+        Metric(0, "立即调遣", plan.Count - waiting - needsNoOrder);
+        Metric(1, "无需新令", needsNoOrder);
+        Metric(2, "待执行", waiting);
+        Metric(3, "无法执行", plan.Rejected.Count, caution: plan.Rejected.Count > 0);
+
+        var list = PreviewBounds;
+        int count = plan.Lines.Count;
+        float rowWidth = list.width - (count > PreviewRows ? 16 : 0);
+        var heading = new Rect(list.x, list.y - 27, rowWidth, 25);
+        var originWidth = rowWidth * .41f;
+        const float countWidth = 55;
+        ui.Draw(heading, ControlFill);
+        ui.Draw(new Rect(heading.x, heading.y, originWidth, heading.height), Color.clear, "调遣批次", 13, ink: Muted);
+        ui.Draw(new Rect(heading.x + originWidth, heading.y, countWidth, heading.height), Color.clear, "舰数", 13, true, ink: Muted);
+        ui.Draw(new Rect(heading.x + originWidth + countWidth + 4, heading.y, rowWidth - originWidth - countWidth - 4, heading.height),
+            Color.clear, "结果", 13, ink: Muted);
+        if (count > PreviewRows)
+            DrawScrollbar(new Rect(list.xMax - 12, list.y, 12, list.height), count, PreviewRows, _previewOffset, SetMovePreviewOffset);
         for (int i = 0; i < PreviewRows; i++)
-            ui.Draw(new Rect(PreviewBounds.x + 2, PreviewBounds.y + i * 25 + 1, PreviewBounds.width - 4, 24), Cell,
-                "  " + _preview!.Lines[i + _previewOffset], 15);
+        {
+            var line = plan.Lines[i + _previewOffset];
+            var row = new Rect(list.x, list.y + i * MovePreviewRowHeight, rowWidth, MovePreviewRowHeight - 2);
+            ui.Draw(row, Cell);
+            ui.Draw(new Rect(row.x, row.y, originWidth, row.height), Color.clear, line.Source, 14, maxLines: 1);
+            ui.Draw(new Rect(row.x + originWidth, row.y, countWidth, row.height), Color.clear,
+                $"{line.Count} 艘", 13, true, ink: Muted);
+            ui.Draw(new Rect(row.x + originWidth + countWidth + 4, row.y, rowWidth - originWidth - countWidth - 4, row.height),
+                Color.clear, line.Result, 14, ink: line.Rejected ? Officer : Ink, maxLines: 1);
+            AddTooltip(row, $"{line.Source} · {line.Count} 艘 · {line.Result}");
+        }
+
+        void Metric(int index, string label, int value, bool caution = false) =>
+            DrawCommandMetric(new Rect(body.x + index * (metricWidth + 4), body.y, metricWidth, 42),
+                label, $"{value} 艘", caution: caution);
+    }
+
+    private void SetMovePreviewOffset(int offset)
+    {
+        _previewOffset = Math.Clamp(offset, 0, (_preview?.Lines.Count ?? 0) - PreviewRows);
+        _dirty = true;
     }
 }

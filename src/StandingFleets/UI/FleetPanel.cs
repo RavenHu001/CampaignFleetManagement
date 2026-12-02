@@ -20,8 +20,8 @@ internal sealed partial class FleetPanel
     private readonly RosterVesselDetails _details = new();
     private List<FleetVessel> _unassigned = new();
     private bool _visible, _expanded, _dirty = true, _captured, _dragging;
-    private int _revision = -1, _rowOffset, _chosenOffset, _releaseFrame = -1;
-    private float _cardOffset;
+    private int _revision = -1, _noticeRevision = -1, _rowOffset, _chosenOffset, _releaseFrame = -1;
+    private float _cardOffset, _noticeUntil;
     private string _search = "", _notice = "", _hint = "";
     private const float DoubleClickInterval = .15f;
     private Area _lastClickKind;
@@ -42,20 +42,19 @@ internal sealed partial class FleetPanel
     internal void RefreshVesselDetails()
     {
         _details.Invalidate();
-        if (_expanded && !PickingMovement) _dirty = true;
+        if (_expanded && !CommandOpen) _dirty = true;
     }
     internal bool EditingText => _visible && _surface is { Alive: true } ui && (ui.Name.isFocused || ui.Search.isFocused);
     internal bool Renaming => _editor == Editor.RenameShip || _fleetManagement?.Step == FleetManagementStep.Rename;
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
-    internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _moveButton?.Track != null || _context != null
-        || _fleetManagement != null || EditingVessel || TypeMenuOpen || RoleMenuOpen || _sortMenuOpen
+    internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _commandButton != null || _context != null
+        || _fleetManagement != null || EditingVessel || TypeMenuOpen || _sortMenuOpen
         || _releaseFrame == Time.frameCount || Inside(Pointer()));
     private bool EditingVessel => _editor is Editor.RenameShip or Editor.ScrapShip;
     private bool Inside(Vector2 p) => InsideLayout(p) || _details.Contains(p)
         || (_expanded && (TypeMenuContains(p) || SortMenuContains(p)))
-        || (_context != null && _context.Bounds.Contains(p)) || (_fleetManagement?.Bounds.Contains(p) == true)
-        || (RoleMenuOpen && RoleBounds.Contains(p));
+        || (_context != null && _context.Bounds.Contains(p)) || (_fleetManagement?.Bounds.Contains(p) == true);
 
     internal void Show()
     {
@@ -64,6 +63,7 @@ internal sealed partial class FleetPanel
             _surface?.Dispose();
             _surface = new FleetPanelSurface();
             _lastClick = null;
+            _dockScreen = default;
             _visible = false; // 游戏重建 HUD 时，新画布在构造中保持隐藏，下面统一激活。
             _dirty = true;
         }
@@ -73,6 +73,7 @@ internal sealed partial class FleetPanel
             _visible = true;
             _dirty = true;
         }
+        MeasureDock();
         if (_revision != _controller.Revision)
         {
             _revision = _controller.Revision;
@@ -84,19 +85,10 @@ internal sealed partial class FleetPanel
             if (_payload != null && _payload.Any(id => !_controller.Catalog.Vessels.ContainsKey(id)
                 || _controller.OwnerOf(id) != _fleet))
                 CancelIntention();
-            // 只在战役舰况/成员变化时重建未编组清单。滚轮、勾选、拖动预览共用同一份排序，
-            // 避免每一格滚动都拿全国所有舰艇逐支扫描每一队的成员列表。
-            var assigned = _controller.Fleets.SelectMany(f => f.Members).ToHashSet(StringComparer.Ordinal);
-            _unassigned = _controller.Catalog.Vessels.Values.Where(v => !assigned.Contains(v.Id))
-                .OrderBy(v => v.Location, StringComparer.CurrentCulture).ThenBy(v => v.Name, StringComparer.CurrentCulture)
-                .ThenBy(v => v.Id, StringComparer.Ordinal).ToList();
             // 一次读档/战损或他处的编制变更可能让选中的 GUID 失去成员资格。
             if (_fleet != null && CurrentFleet == null) Select(null);
-            // 整队预览绑定当时的成员清单。名单在选点期间变化，要让玩家重新确认命令范围。
-            if (_moveWhole && _moveIds != null && CurrentFleet != null && !_moveIds.SequenceEqual(CurrentFleet.Members))
-                EndMovement();
             _checked.RemoveAll(id => !_controller.Catalog.Vessels.ContainsKey(id) || _controller.OwnerOf(id) != _fleet);
-            if (RoleMenuOpen) ValidateRoleSelection(CommandScope());
+            ValidateOpenCommand();
             if (_focus != null && (!_controller.Catalog.Vessels.ContainsKey(_focus) || _controller.OwnerOf(_focus) != _fleet))
                 _focus = null;
             if (_editor == Editor.RenameShip && (_editedShip == null || _checked.Count != 1
@@ -112,14 +104,22 @@ internal sealed partial class FleetPanel
             _rowOffset = 0;
             _dirty = true;
         }
-        if (_notice != _controller.Notice)
+        if (_noticeRevision != _controller.NoticeRevision)
         {
+            _noticeRevision = _controller.NoticeRevision;
             _notice = _controller.Notice;
+            _noticeUntil = _notice.Length == 0 ? 0 : Time.unscaledTime + 5;
+            _dirty = true;
+        }
+        if (_noticeUntil > 0 && Time.unscaledTime >= _noticeUntil)
+        {
+            _noticeUntil = 0;
             _dirty = true;
         }
         if (Time.unscaledTime >= _nextRoleRefresh) RefreshRoleSummary();
         UpdateSplitPreview();
-        if (DetailsBounds() != _details.Bounds || _details.UpdateHover(Pointer())) _dirty = true;
+        var pointer = Pointer();
+        if (DetailsBounds() != _details.Bounds || _details.UpdateHover(pointer) || HoverTooltip(pointer) != _shownTooltip) _dirty = true;
         if (_dirty) Render();
         UpdateMoveMarker();
         PointerInput();
@@ -131,13 +131,12 @@ internal sealed partial class FleetPanel
     internal void Hide()
     {
         if (!_visible) return;
-        EndMovement();
+        CloseCommand();
         CancelGesture();
         CloseContext();
         CloseFleetManagement();
         CloseTypeMenu();
         CloseSortMenu();
-        CloseRoleMenu();
         _roleSummaryScope = null;
         _rightCaptured = false;
         if (EditingVessel) CloseVesselEditor();
@@ -160,6 +159,8 @@ internal sealed partial class FleetPanel
         _scrapReview = null;
         _checked.Clear();
         _unassigned.Clear();
+        _fleetSummaries.Clear();
+        _summaryRevision = -1;
         _rosterView = null;
         _rosterSort = default;
         _details.Disable();
@@ -168,6 +169,7 @@ internal sealed partial class FleetPanel
         _editor = Editor.None;
         _rowOffset = 0;
         _cardOffset = 0;
+        _noticeRevision = -1;
         ResetVesselFilters();
         _revision = -1;
     }
@@ -175,9 +177,10 @@ internal sealed partial class FleetPanel
     private StandingFleet? CurrentFleet => _fleet == null ? null : _controller.Fleets.FirstOrDefault(f => f.Id == _fleet);
     private void Select(string? id)
     {
-        EndMovement();
+        CloseCommand();
         _expanded = true;
         _fleet = id;
+        RevealCard(id);
         _anchor = _editedShip = _focus = _lastClick = null;
         _deselectAt = null;
         _rowDeselect = null;
@@ -186,7 +189,6 @@ internal sealed partial class FleetPanel
         _rowOffset = 0;
         CloseContext();
         CloseFleetManagement();
-        CloseRoleMenu();
         CloseSortMenu();
         ResetVesselFilters();
         _search = "";
@@ -216,8 +218,6 @@ internal sealed partial class FleetPanel
     {
         if (!_controller.Create(_surface!.Name.text.Trim(), _checked.ToArray(), out var id, _fleet)) return;
         Select(id);
-        var index = _controller.Fleets.ToList().FindIndex(f => f.Id == id);
-        _cardOffset = Math.Clamp(CardContentWidth(index + 1) - (CardEnd - CardStart), 0, MaximumCardOffset);
     }
 
     private Hit? HitAt(Vector2 p)

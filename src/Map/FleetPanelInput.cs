@@ -61,7 +61,7 @@ internal static class FleetPanelInput
     {
         var mod = Mod.Instance;
         return mod?.Picker.IsPickingOnMap != true && mod?.Construction?.Picking != true
-            && mod?.Construction?.OwnsPointer != true && mod?.StandingFleets?.PickingMovement != true
+            && mod?.Construction?.OwnsPointer != true && mod?.StandingFleets?.CommandOpen != true
             && mod?.StandingFleets?.OwnsPointer != true;
     }
     private static bool AllowPortClick(MapUI.__c__DisplayClass65_0 __instance, PointerEventData __0)
@@ -75,6 +75,7 @@ internal static class FleetPanelInput
         bool legacy = mod.Picker.IsPickingOnMap;
         bool building = construction?.Picking == true;
         bool moving = fleets?.PickingMovement == true;
+        if (!moving && fleets?.CommandOpen == true) return false;
         bool picking = legacy || building || moving;
         if (__0 == null || __0.button != PointerEventData.InputButton.Left) return !building && !moving;
         if (!picking && (_loggedMapClick || !mod.ProbeLogs)) return true;

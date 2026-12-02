@@ -13,7 +13,8 @@ namespace CampaignFleetManagement;
 // 派令预览只保存稳定 ID。确认时用实际舰艇重新组批，分港选点期间另行缓存原版航路。
 internal enum MovementAction { Sail, Redirect, Split, Docked, SameCourse, Wait }
 internal sealed record DepartureBatch(string Origin, MovementAction Action, string[] Members, string? Reason = null, int? Turns = null);
-internal sealed record DeparturePreview(List<DepartureBatch> Batches, List<string> Lines, Dictionary<string, string> Rejected)
+internal sealed record DepartureLine(string Source, int Count, string Result, bool Rejected = false);
+internal sealed record DeparturePreview(List<DepartureBatch> Batches, List<DepartureLine> Lines, Dictionary<string, string> Rejected)
 {
     internal int Count => Batches.Sum(batch => batch.Members.Length);
     internal int Waiting => Batches.Where(b => b.Action == MovementAction.Wait).Sum(b => b.Members.Length);
@@ -61,7 +62,7 @@ internal sealed partial class StandingFleetController
         else if (!CampaignMap.Instance.IsOnMap(end) || CampaignMap.Instance.RaycastLand(end, end))
             throw new InvalidOperationException("请选择海面或港口。");
 
-        var lines = new List<string>();
+        var lines = new List<DepartureLine>();
         var batches = new List<DepartureBatch>();
         var rejected = new Dictionary<string, string>();
         var origins = new Dictionary<(string Key, bool Submarine), Origin>();
@@ -71,7 +72,7 @@ internal sealed partial class StandingFleetController
             if (OwnerOf(member) != fleetId || !vessel || vessel!.player?.Pointer != player.Pointer)
             {
                 rejected[member] = "舰船归属或状态已变化";
-                lines.Add("舰船归属或状态已变化 · 跳过");
+                lines.Add(new(Catalog.Vessels.GetValueOrDefault(member)?.Name ?? "舰况待核对", 1, rejected[member], true));
                 continue;
             }
             // 在途舰仍可保有母港引用，派令以当前特遣舰队为准。
@@ -84,7 +85,7 @@ internal sealed partial class StandingFleetController
             if (target && port?.Id == target!.Id)
             {
                 batches.Add(new(port.Id, MovementAction.Docked, new[] { member }));
-                lines.Add($"{vessel.vesselName} · 已在目的港");
+                lines.Add(new(vessel.vesselName, 1, "已在目的港"));
                 continue;
             }
             if (group != null && (group.Controller?.Pointer != player.Pointer || !group.Vessels.Contains(vessel)))
@@ -112,13 +113,13 @@ internal sealed partial class StandingFleetController
             if (reason != null)
             {
                 rejected[member] = reason;
-                lines.Add($"{vessel.vesselName} · {reason}");
+                lines.Add(new(vessel.vesselName, 1, reason, true));
                 continue;
             }
             if (wait != null)
             {
                 batches.Add(new(member, MovementAction.Wait, new[] { member }, wait));
-                lines.Add($"{vessel.vesselName} · 待执行（{wait}）");
+                lines.Add(new(vessel.vesselName, 1, $"待执行（{wait}）"));
                 continue;
             }
             string key = group == null ? "port:" + port!.Id : "group:" + group.Id;
@@ -153,7 +154,7 @@ internal sealed partial class StandingFleetController
                 MovementAction.Docked => "已在目的港", MovementAction.SameCourse => "已在执行此令",
                 MovementAction.Split => "分舰改航", MovementAction.Redirect => "编队改航", _ => "出港"
             };
-            lines.Add($"{source.Name} · {source.Ships.Count} 艘 · {detail}");
+            lines.Add(new(source.Name, source.Ships.Count, detail, failure != null));
             if (failure == null)
                 batches.Add(new(originKey, action, source.Ships.Select(v => v.id.ToString()).ToArray(), Turns: turns));
             else foreach (var vessel in source.Ships) rejected[vessel.id.ToString()] = failure;

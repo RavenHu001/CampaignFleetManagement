@@ -42,7 +42,9 @@ internal sealed partial class FleetPanel
         _editor = Editor.None;
         _deselectAt = null;
         _lastClick = null;
-        _fleetManagement = new FleetManagement(fleetId, card ?? ManagementBounds,
+        var anchor = card ?? ManagementBounds;
+        if (card.HasValue) anchor.y = CommandTop;
+        _fleetManagement = new FleetManagement(fleetId, anchor,
             card.HasValue, FleetManagementStep.Menu);
         _dirty = true;
     }

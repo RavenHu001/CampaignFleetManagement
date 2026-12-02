@@ -30,14 +30,15 @@ internal sealed partial class StandingFleetController
     internal IReadOnlyList<StandingFleet> Fleets => _roster.Fleets;
     internal int Revision { get; private set; }
     internal string Notice { get; private set; } = "";
+    internal int NoticeRevision { get; private set; }
     // 原版可能在本帧舰队栏更新结束后才打开暂停菜单。输入钩子和提交动作都要读
     // 当前的菜单状态，不能沿用上一帧的 _visible，否则暂停菜单出现时仍可能调编或移动镜头。
     internal bool OwnsPointer => _visible && _panel.OwnsPointer && CanUsePanel();
     internal bool EditingText => _visible && _panel.EditingText && CanUsePanel();
     internal bool Renaming => _visible && _panel.Renaming && CanUsePanel();
     internal bool PickingMovement => _visible && _panel.PickingMovement && CanUsePanel();
+    internal bool CommandOpen => _visible && _panel.CommandOpen && CanUsePanel();
     internal RosterVesselDetails.Dock? DetailDock => _panel.DetailDock;
-    internal bool BlocksConstructionDetails => _panel.BlocksConstructionDetails;
     internal void PickPort(PortElement port) => _panel.PickPort(port);
     internal bool WantsEscape => _visible && _panel.WantsEscape && CanUsePanel();
     internal string? OwnerOf(string vesselId) => _roster.OwnerOf(vesselId);
@@ -363,6 +364,7 @@ internal sealed partial class StandingFleetController
     internal void Report(string message)
     {
         Notice = message;
+        NoticeRevision++;
         Revision++;
         _mod.LoggerInstance.Msg($"[Fleet] {message}");
     }

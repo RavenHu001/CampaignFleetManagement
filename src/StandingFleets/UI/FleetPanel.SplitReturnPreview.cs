@@ -8,9 +8,9 @@ namespace CampaignFleetManagement;
 
 internal sealed partial class FleetPanel
 {
-    private const int SplitPortRows = 5;
-    private const float SplitPortRowHeight = 34, SplitTableHeader = 27;
-    private const float SplitDetailWidth = 424, SplitDetailHeight = 214;
+    private const int SplitPortRows = 4;
+    private const float SplitPortRowHeight = 29, SplitTableHeader = 24;
+    private static Rect SplitPreviewBody => new(CommandBody.x, CommandBody.y + 117, CommandBody.width, CommandBody.height - 117);
     private enum SplitDetailView { None, Port, Waiting, Rejected }
     private sealed record SplitDetailVessel(string Name, string Status, float? Tonnage);
 
@@ -21,20 +21,12 @@ internal sealed partial class FleetPanel
     private int _splitPortOffset, _splitVesselOffset;
 
     private int SplitPortVisible => Math.Min(SplitPortRows, _splitAssigned.Length);
-    private int SplitVesselVisible => _splitDetailView == SplitDetailView.Port ? 4 : 5;
-    private Rect SplitTableBounds
-    {
-        get
-        {
-            if (SplitPortVisible == 0) return default;
-            float height = SplitTableHeader + SplitPortVisible * SplitPortRowHeight + 6;
-            float width = CommandStrip.width - SplitDetailWidth - 5;
-            return new Rect(CommandStrip.x, CommandStrip.y - height, width, height);
-        }
-    }
+    private int SplitVesselVisible => _splitDetailView == SplitDetailView.Port ? 3 : 5;
+    private Rect SplitTableBounds => SplitPortVisible > 0 && _splitDetailView == SplitDetailView.None
+        ? SplitPreviewBody : default;
 
     private Rect SplitDetailsBounds => _splitDetailView == SplitDetailView.None ? default
-        : new Rect(CommandStrip.xMax - SplitDetailWidth, CommandStrip.y - SplitDetailHeight, SplitDetailWidth, SplitDetailHeight);
+        : SplitPreviewBody;
 
     private void ClearSplitPreviewDisplay()
     {
@@ -92,44 +84,37 @@ internal sealed partial class FleetPanel
     {
         if (SplitDetailsBounds.Contains(point))
             _splitVesselOffset = Math.Clamp(_splitVesselOffset + step, 0, Math.Max(0, _splitVessels.Length - SplitVesselVisible));
-        else _splitPortOffset = Math.Clamp(_splitPortOffset + step, 0, _splitAssigned.Length - SplitPortVisible);
+        else if (SplitTableBounds.Contains(point))
+            _splitPortOffset = Math.Clamp(_splitPortOffset + step, 0, _splitAssigned.Length - SplitPortVisible);
+        else return;
         _dirty = true;
     }
 
-    private void DrawSplitSummary(FleetPanelSurface ui)
+    private void DrawSplitSummary(Rect content, SplitReturnPreview plan)
     {
-        ui.Frame(InfoStrip);
-        var content = Inset(InfoStrip, 4);
-        float x = content.x + 5;
-        if (_splitPreview is { } plan)
-        {
-            ui.Draw(new Rect(x, content.y, 231, content.height), Panel, $"已安排 {plan.Count} 艘 · {_splitAssigned.Length} 港", 16, bold: true);
-            x += 238;
-            if (plan.Waiting > 0) SummaryDetail(SplitDetailView.Waiting, $"待执行 {plan.Waiting} 艘");
-            if (plan.Rejected.Count > 0) SummaryDetail(SplitDetailView.Rejected, $"未安排 {plan.Rejected.Count} 艘");
-        }
-        else
-        {
-            string title = _destination is { } center ? $"{DestinationName(center)} · 中心港" : "智能归港";
-            ui.Draw(new Rect(x, content.y, 231, content.height), Panel, title, 16, bold: true);
-            x += 238;
-        }
-        if (_splitMessage.Length > 0)
-            ui.Draw(new Rect(x, content.y, content.xMax - x, content.height), Panel, _splitMessage, 15, ink: Muted);
+        float width = (content.width - 8) / 3;
+        var arranged = new Rect(content.x, content.y, width, content.height);
+        var waiting = new Rect(arranged.xMax + 4, content.y, width, content.height);
+        var rejected = new Rect(waiting.xMax + 4, content.y, width, content.height);
+        DrawCommandMetric(arranged, "已分配", $"{plan.Count} 艘 · {_splitAssigned.Length} 港");
+        SummaryDetail(waiting, SplitDetailView.Waiting, "其中待执行", plan.Waiting);
+        SummaryDetail(rejected, SplitDetailView.Rejected, "未能分配", plan.Rejected.Count);
 
-        void SummaryDetail(SplitDetailView view, string label)
+        void SummaryDetail(Rect bounds, SplitDetailView view, string label, int count)
         {
-            Control(new Rect(x, content.y, 120, content.height), label, () =>
-                SelectSplitDetails(_splitDetailView == view ? SplitDetailView.None : view),
-                active: _splitDetailView == view, caution: view == SplitDetailView.Rejected, id: view.ToString());
-            x += 126;
+            DrawCommandMetric(bounds, label, count > 0 ? $"{count} 艘 ›" : "0 艘",
+                count > 0 ? () => SelectSplitDetails(_splitDetailView == view ? SplitDetailView.None : view) : null,
+                active: _splitDetailView == view, caution: view == SplitDetailView.Rejected && count > 0);
         }
     }
 
     private void DrawSplitPreview(FleetPanelSurface ui)
     {
         if (_splitDetailView != SplitDetailView.None)
+        {
             DrawSplitDetails(ui, SplitDetailsBounds);
+            return;
+        }
         if (SplitPortVisible == 0) return;
         var bounds = SplitTableBounds;
         ui.Frame(bounds);
@@ -141,7 +126,7 @@ internal sealed partial class FleetPanel
             table.xMax = scrollBounds.x - 4;
             DrawScrollbar(scrollBounds, _splitAssigned.Length, SplitPortVisible, _splitPortOffset, offset => _splitPortOffset = offset);
         }
-        float fleetColumn = table.x + table.width * .32f;
+        float fleetColumn = table.x + table.width * .29f;
         float capacityColumn = table.x + table.width * .57f;
         const float rowControl = 28, margin = 10;
         var header = new Rect(table.x, table.y, table.width, SplitTableHeader - 1);
@@ -153,38 +138,35 @@ internal sealed partial class FleetPanel
         for (int i = 0; i < SplitPortVisible; i++)
         {
             var port = _splitAssigned[_splitPortOffset + i];
-            bool selected = _splitDetailPort?.Load.Id == port.Load.Id, over = port.Balance < 0;
+            bool over = port.Balance < 0;
             var line = new Rect(table.x, table.y + SplitTableHeader + i * SplitPortRowHeight, table.width, SplitPortRowHeight - 2);
-            ui.Draw(line, selected ? Active : Cell);
-            if (selected) ui.Draw(new Rect(line.x, line.y, 3, line.height), Accent, raycast: false);
+            ui.Draw(line, Cell);
             bool center = port.Load.Id == _destination?.PortId;
             string name = DestinationName(port.Destination) + (center ? " · 中心港" : "");
-            ui.Draw(new Rect(line.x + margin, line.y, fleetColumn - line.x - margin, line.height), Color.clear,
-                name, 16, ink: center ? Accent : Ink, bold: center, raycast: false);
+            var nameBounds = new Rect(line.x + margin, line.y, fleetColumn - line.x - margin, line.height);
+            ui.Draw(nameBounds, Color.clear, name, 14, ink: center ? Accent : Ink, bold: center, raycast: false, maxLines: 1);
+            AddTooltip(nameBounds, name);
             ui.Draw(new Rect(fleetColumn, line.y, capacityColumn - fleetColumn - margin, line.height), Color.clear,
                 $"{port.Departure.Count} 艘 · {port.AssignedTonnage:N0} 吨", 15, raycast: false, right: true);
             var usage = new Rect(capacityColumn, line.y + 1, line.xMax - capacityColumn - rowControl, line.height - 9);
-            ui.Draw(usage, Color.clear, $"{port.ExpectedOccupancy:N0} / {port.Load.Capacity:N0} 吨"
-                + (over ? $" · 超载 {-port.Balance:N0} 吨" : ""), 15, ink: over ? Officer : Ink, raycast: false, right: true);
+            string usageLabel = $"{port.ExpectedOccupancy:N0} / {port.Load.Capacity:N0} 吨";
+            ui.Draw(usage, Color.clear, usageLabel, 14, ink: over ? Officer : Ink, raycast: false, right: true);
+            if (over) AddTooltip(usage, $"{usageLabel} · 超载 {-port.Balance:N0} 吨");
             var bar = new Rect(usage.x + 5, line.yMax - 6, usage.width - 9, 3);
             ui.Draw(bar, Line, raycast: false);
             double fraction = port.Load.Capacity > 0 ? port.ExpectedOccupancy / port.Load.Capacity : over ? 1 : 0;
             if (fraction > 0)
                 ui.Draw(new Rect(bar.x, bar.y, bar.width * (float)Math.Min(fraction, 1), bar.height), over ? Officer : Accent, raycast: false);
             ui.Draw(new Rect(line.xMax - rowControl, line.y, rowControl, line.height), Color.clear,
-                selected ? "‹" : "›", 19, true, ink: Muted, raycast: false);
-            _hits.Add(new Hit(line, Area.Control, port.Load.Id, () =>
-            {
-                if (selected) SelectSplitDetails(SplitDetailView.None);
-                else SelectSplitDetails(SplitDetailView.Port, port);
-            }));
+                "›", 19, true, ink: Muted, raycast: false);
+            _hits.Add(new Hit(line, Area.Control, port.Load.Id, () => SelectSplitDetails(SplitDetailView.Port, port)));
         }
     }
 
     private void DrawSplitDetails(FleetPanelSurface ui, Rect bounds)
     {
         ui.Frame(bounds);
-        const float headerHeight = 29, shipRowHeight = 29;
+        const float headerHeight = 25, shipRowHeight = 22;
         var content = Inset(bounds, 5);
         var port = _splitDetailPort;
         string title = _splitDetailView switch
@@ -193,8 +175,8 @@ internal sealed partial class FleetPanel
             SplitDetailView.Waiting => "待执行舰艇",
             _ => "未安排舰艇"
         };
-        ui.Draw(new Rect(content.x + 3, content.y, content.width - 40, headerHeight), Panel, title, 16, bold: true);
-        Control(new Rect(content.xMax - 31, content.y, 31, 24), "×", () => SelectSplitDetails(SplitDetailView.None));
+        ui.Draw(new Rect(content.x + 3, content.y, content.width - 84, headerHeight), Panel, title, 16, bold: true, maxLines: 1);
+        Control(new Rect(content.xMax - 76, content.y, 76, 24), "返回港口", () => SelectSplitDetails(SplitDetailView.None));
         float y = content.y + headerHeight;
         float width = content.width - (_splitVessels.Length > SplitVesselVisible ? 16 : 0);
         for (int i = 0; i < SplitVesselVisible && _splitVesselOffset + i < _splitVessels.Length; i++)
@@ -215,11 +197,11 @@ internal sealed partial class FleetPanel
             _splitVessels.Length, SplitVesselVisible, _splitVesselOffset, offset => _splitVesselOffset = offset);
         if (port == null) return;
         var load = port.Load;
-        float foot = content.yMax - 53, half = content.width * .5f;
+        float foot = content.yMax - 41, half = content.width * .5f;
         ui.Draw(new Rect(content.x, foot, content.width, 1), Line, raycast: false);
-        ui.Draw(new Rect(content.x, foot + 3, half, 23), Panel, $"在港 {load.Docked:N0} 吨", 14, ink: Muted);
-        ui.Draw(new Rect(content.x + half, foot + 3, half, 23), Panel, $"在途 {load.Inbound:N0} 吨", 14, ink: Muted);
-        ui.Draw(new Rect(content.x, foot + 26, half, 23), Panel, $"已预留 {load.Reserved:N0} 吨", 14, ink: Muted);
-        ui.Draw(new Rect(content.x + half, foot + 26, half, 23), Panel, $"本次新增 {port.Added:N0} 吨", 14, ink: Accent);
+        ui.Draw(new Rect(content.x, foot + 2, half, 19), Panel, $"在港 {load.Docked:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x + half, foot + 2, half, 19), Panel, $"在途 {load.Inbound:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x, foot + 21, half, 19), Panel, $"已预留 {load.Reserved:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x + half, foot + 21, half, 19), Panel, $"本次新增 {port.Added:N0} 吨", 13, ink: Accent);
     }
 }

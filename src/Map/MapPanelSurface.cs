@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Il2CppInterop.Runtime;
 using Il2Cpp;
 using Il2CppTMPro;
@@ -25,6 +26,7 @@ internal class MapPanelSurface
     protected readonly RectTransform _root;
     private readonly TMP_FontAsset _font;
     private readonly System.Collections.Generic.List<Tile> _tiles = new();
+    private readonly Dictionary<(string Text, int Size, int Width, bool Bold, int Lines), string> _fittedLabels = new();
     private int _used;
     private RectTransform? _clipRoot;
     private Rect? _clipBounds;
@@ -227,7 +229,7 @@ internal class MapPanelSurface
         new(bounds.x + margin, bounds.y + margin, bounds.width - 2 * margin, bounds.height - 2 * margin);
 
     internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
-        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false)
+        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false, int maxLines = 0)
     {
         if (_used == _tiles.Count)
         {
@@ -270,13 +272,60 @@ internal class MapPanelSurface
         text.color = ink ?? Ink;
         text.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
         text.fontSize = size;
-        text.enableAutoSizing = true;
+        text.enableAutoSizing = maxLines == 0;
         text.fontSizeMin = System.Math.Max(10, size - 3);
         text.fontSizeMax = size;
         text.enableWordWrapping = wrap;
         text.alignment = right ? TextAlignmentOptions.MidlineRight
             : center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
-        text.text = label;
+        text.text = maxLines == 0 ? label : FitLabel(text, label, size, bold, maxLines);
+    }
+
+    private string FitLabel(TextMeshProUGUI text, string label, int size, bool bold, int lines)
+    {
+        int width = Mathf.FloorToInt(text.rectTransform.rect.width);
+        if (width <= 0) return label;
+        var key = (label, size, width, bold, lines);
+        if (_fittedLabels.TryGetValue(key, out var saved)) return saved;
+
+        // 手动测宽，保留原有遮罩。TMP 的 Truncate 在个别战役字体上会丢掉整行。
+        string remaining = label.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        var fitted = new List<string>(lines);
+        for (int line = 0; line < lines && remaining.Length > 0; line++)
+        {
+            if (Fits(remaining))
+            {
+                fitted.Add(remaining);
+                break;
+            }
+
+            string suffix = line == lines - 1 ? "…" : "";
+            var starts = StringInfo.ParseCombiningCharacters(remaining);
+            int low = 0, high = starts.Length - 1;
+            while (low < high)
+            {
+                int mid = (low + high + 1) / 2;
+                if (Fits(remaining[..starts[mid]].TrimEnd() + suffix)) low = mid;
+                else high = mid - 1;
+            }
+            int cut = starts[low];
+            if (suffix.Length > 0)
+            {
+                fitted.Add(remaining[..cut].TrimEnd() + suffix);
+                break;
+            }
+
+            int wordBreak = remaining.LastIndexOf(' ', cut);
+            if (wordBreak >= cut / 2 && wordBreak > 0) cut = wordBreak;
+            if (cut == 0) cut = starts.Length > 1 ? starts[1] : remaining.Length;
+            fitted.Add(remaining[..cut].TrimEnd());
+            remaining = remaining[cut..].TrimStart();
+        }
+
+        if (_fittedLabels.Count >= 512) _fittedLabels.Clear();
+        return _fittedLabels[key] = string.Join("\n", fitted);
+
+        bool Fits(string value) => text.GetPreferredValues(value).x <= width;
     }
 
     internal void MapSegment(Vector2 from, Vector2 to, Color color)
@@ -295,6 +344,21 @@ internal class MapPanelSurface
     internal virtual void End()
     {
         for (int i = _used; i < _tiles.Count; i++) _tiles[i].Rect.gameObject.SetActive(false);
+    }
+
+    internal static Rect ScreenBounds(RectTransform rect)
+    {
+        var canvas = rect.GetComponentInParent<Canvas>();
+        var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        var area = rect.rect;
+        Vector2 Corner(float x, float y) => FromScreen(RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(x, y, 0)));
+        var a = Corner(area.xMin, area.yMin);
+        var b = Corner(area.xMin, area.yMax);
+        var c = Corner(area.xMax, area.yMin);
+        var d = Corner(area.xMax, area.yMax);
+        var min = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d));
+        var max = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
+        return Rect.MinMaxRect(Mathf.Round(min.x), Mathf.Round(min.y), Mathf.Round(max.x), Mathf.Round(max.y));
     }
 
     internal static Vector2 Pointer()
