@@ -163,11 +163,13 @@ internal sealed partial class FleetPanel
         var selected = _roleMenuScope!.Members.ToHashSet(StringComparer.Ordinal);
         _roleOverviewMaximum = Math.Max(0, rows.Count - VisibleRoleOverviewRows);
         _roleOverviewOffset = Math.Clamp(_roleOverviewOffset, 0, _roleOverviewMaximum);
-        float width = body.width - (_roleOverviewMaximum > 0 ? 16 : 0);
+        const float scrollWidth = 12, scrollGap = 4;
+        float listX = body.x + scrollWidth + scrollGap;
+        float listWidth = body.xMax - listX;
         for (int i = 0; i < VisibleRoleOverviewRows && i + _roleOverviewOffset < rows.Count; i++)
         {
             var row = rows[i + _roleOverviewOffset];
-            var rect = new Rect(body.x, body.y + i * RoleOverviewRowHeight, width, RoleOverviewRowHeight - 2);
+            var rect = new Rect(listX, body.y + i * RoleOverviewRowHeight, listWidth, RoleOverviewRowHeight - 2);
             if (row.Group is { } group)
             {
                 ui.Draw(rect, Cell);
@@ -197,7 +199,7 @@ internal sealed partial class FleetPanel
                 DrawRoleOverviewLabel(item, row, row.Heading ? ControlFill : Panel);
             }
         }
-        DrawScrollbar(new Rect(body.xMax - 12, body.y, 12, VisibleRoleOverviewRows * RoleOverviewRowHeight),
+        DrawScrollbar(new Rect(body.x, body.y, scrollWidth, VisibleRoleOverviewRows * RoleOverviewRowHeight),
             rows.Count, VisibleRoleOverviewRows, _roleOverviewOffset, SetRoleOverviewOffset);
         Control(new Rect(body.x, Roster.yMax - 41, 114, 31), "批量设置", () => OpenRoleOptions(null), id: "role-batch");
     }

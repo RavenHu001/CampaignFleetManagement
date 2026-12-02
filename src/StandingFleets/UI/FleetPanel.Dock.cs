@@ -11,6 +11,7 @@ internal sealed partial class FleetPanel
 {
     private const float DockLeft = 418, DockDefaultRight = 1560;
     private const float CardWidth = 110, CardHeight = 160, CardGap = 6, CardStride = CardWidth + CardGap;
+    private const float CreateFleetButtonWidth = 44;
     private const float DockTop = 893, CardY = DockTop + 6;
     internal const float CommandTop = DockTop - 67;
     private float _dockRight = DockDefaultRight;
@@ -18,7 +19,9 @@ internal sealed partial class FleetPanel
     private Rect Dock => new(DockLeft, DockTop, _dockRight - DockLeft, 178);
     private Rect CommandStrip => new(DockLeft, CommandTop, Dock.width, 63);
     private float CardStart => DockLeft + 80;
-    private Rect CardViewport => new(CardStart, CardY, _dockRight - CardWidth - 14 - CardStart, CardHeight);
+    private Rect FleetPoolCard => new(_dockRight - CardWidth - 7, CardY, CardWidth, CardHeight);
+    private Rect CreateFleetButton => new(FleetPoolCard.x - CardGap - CreateFleetButtonWidth, CardY, CreateFleetButtonWidth, CardHeight);
+    private Rect CardViewport => new(CardStart, CardY, CreateFleetButton.x - CardGap - CardStart, CardHeight);
     private static float CardContentWidth(int count) => Math.Max(0, count * CardStride - CardGap);
     private float MaximumCardOffset => Math.Max(0, CardContentWidth(VisibleFleets.Count) - CardViewport.width);
     private float CommandButtonWidth => Math.Min(134, CommandStrip.width * .125f);
@@ -177,16 +180,10 @@ internal sealed partial class FleetPanel
         _cardOffset = Math.Clamp(_cardOffset, 0, MaximumCardOffset);
         var viewport = CardViewport;
         float railX = DockLeft + 7;
-        DrawViewFilter(new Rect(railX, CardY, 66, 29), FleetViewFilter.All, "全部");
-        DrawViewFilter(new Rect(railX, CardY + 33, 66, 29), FleetViewFilter.Surface, "▲ 水面");
-        DrawViewFilter(new Rect(railX, CardY + 66, 66, 29), FleetViewFilter.Submarine, "◆ 潜艇");
-        var add = new Rect(railX, CardY + 100, 66, CardHeight - 100);
-        ui.Draw(add, Line);
-        var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning) : ControlFill;
-        ui.Draw(Inset(add, 1), addFill);
-        ui.Draw(new Rect(add.x + 1, add.y + 2, add.width - 2, 29), Color.clear, "+", 26, true, ink: Accent);
-        ui.Draw(new Rect(add.x + 1, add.y + 31, add.width - 2, 24), Color.clear, "新建舰队", 13, true);
-        if (!CommandOpen) _hits.Add(new Hit(add, Area.CreateFleet, null, BeginCreate));
+        const float filterHeight = (CardHeight - 2 * CardGap) / 3;
+        DrawViewFilter(new Rect(railX, CardY, 66, filterHeight), FleetViewFilter.All, "全部");
+        DrawViewFilter(new Rect(railX, CardY + filterHeight + CardGap, 66, filterHeight), FleetViewFilter.Surface, "▲ 水面");
+        DrawViewFilter(new Rect(railX, CardY + 2 * (filterHeight + CardGap), 66, filterHeight), FleetViewFilter.Submarine, "◆ 潜艇");
 
         ui.BeginClip(viewport);
         int first = Mathf.FloorToInt(_cardOffset / CardStride);
@@ -212,7 +209,13 @@ internal sealed partial class FleetPanel
         if (PanelScroll.Create(track, CardContentWidth(fleets.Count),
             viewport.width, _cardOffset) is { } scroll)
             DrawScrollTrack(scroll, offset => _cardOffset = offset);
-        var pool = new Rect(_dockRight - CardWidth - 7, CardY, CardWidth, CardHeight);
+        var add = CreateFleetButton;
+        ui.Draw(add, Line);
+        var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning) : ControlFill;
+        ui.Draw(Inset(add, 1), addFill, "+", 30, true, ink: Accent);
+        if (!CommandOpen) _hits.Add(new Hit(add, Area.CreateFleet, null, BeginCreate));
+
+        var pool = FleetPoolCard;
         DrawCard(pool, pool, null, _unassignedSummary);
     }
 
