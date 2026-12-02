@@ -28,7 +28,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 底部命令栏的「职责」按在港和海上分区。在港按舰艇修改，海上须选齐目标特遣舰队的全部成员。部分覆盖的编队会显示已选比例。确认前可查看影响范围，现行职责和港口状态也显示在左侧舰船卡上。[职责操作与规则](docs/implemented/fleet-role-command.md)
 
-选中整队后可使用「智能归港」。在地图上点中心港，选择公里范围及「集中驻泊」或「均衡港容」。系统按原版航程筛选港口，按有效港容、在港和在途吨位及已确认待令分配舰艇，在建吨位排除在外。放不下的舰艇由中心港接收，预计超载时仍可确认。地图和底栏只列有分配的港口。地图标签显示送入舰数、新增吨位、在港吨位和港容上限，点左侧概况中的港口行可在右侧查看逐舰明细。[智能归港规则](docs/planned/fleet-split-return.md)
+选中整队后可使用「智能归港」。在地图上点中心港，选择公里范围及「集中驻泊」或「均衡港容」。系统按原版航程筛选港口，按有效港容、在港和在途吨位及已确认待令分配舰艇，在建吨位排除在外。放不下的舰艇由中心港接收，预计超载时仍可确认。地图和底栏只列有分配的港口。地图标签显示送入舰数、新增吨位、在港吨位和港容上限，点左侧概况中的港口行可在右侧查看逐舰明细。[智能归港规则](docs/implemented/fleet-split-return.md)
 
 舰队卡右键菜单或左侧「管理」可撤销整队命令，清空归队目标和相关待令，并让仍在执行该队命令的舰艇就地停驻。符合原版编队限制时，同一常备舰队中同位、同职责、同航程的特遣舰队可在整队下令或撤令后归并。[舰队调度规则](docs/implemented/fleet-dispatch-plan.md#舰队命令)
 
@@ -73,11 +73,14 @@ dotnet build -c Release
 | [src/PortSelection/](src/PortSelection/) | 地图选港、镜头输入和原版确认。 |
 | [src/Construction/](src/Construction/) | 大地图在建舰名册与完工港分配。 |
 | [src/Map/](src/Map/) | 共用地图输入、港旗标记和名册控件。 |
-| [src/StandingFleets/](src/StandingFleets/) | 常备舰队编制、战役接入及存读档。界面与输入归入 [UI](src/StandingFleets/UI/)，移动、待令及修后归队归入 [Dispatch](src/StandingFleets/Dispatch/)。 |
+| [src/StandingFleets/](src/StandingFleets/) | 常备舰队编制、战役接入、现役舰艇目录和配套存档。 |
+| [src/StandingFleets/UI/](src/StandingFleets/UI/) | 舰队卡、现役名册、舰队管理和命令交互。智能归港的选点与地图标记在 [FleetPanel.SplitReturn.cs](src/StandingFleets/UI/FleetPanel.SplitReturn.cs)，港口概况和明细在 [FleetPanel.SplitReturnPreview.cs](src/StandingFleets/UI/FleetPanel.SplitReturnPreview.cs)。 |
+| [src/StandingFleets/Dispatch/](src/StandingFleets/Dispatch/) | 移动、待令、职责和修后归队。智能归港的港容与派令在 [FleetSplitReturn.cs](src/StandingFleets/Dispatch/FleetSplitReturn.cs)，分配策略在 [SplitReturnAllocation.cs](src/StandingFleets/Dispatch/SplitReturnAllocation.cs)。撤令和编队归并分别在 [FleetOrderCancellation.cs](src/StandingFleets/Dispatch/FleetOrderCancellation.cs) 与 [FleetGroupMerge.cs](src/StandingFleets/Dispatch/FleetGroupMerge.cs)。 |
 | [src/Viewport/](src/Viewport/) | 舰队页和潜艇页的可见行优化。 |
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
-| [docs/](docs/) | 开发总览、性能记录与本地验证索引。[已实现功能与验收记录](docs/implemented/)和[设计与后续扩展规划](docs/planned/)分目录保存。 |
-| [release/](release/) | 按版本存放安装包。v0.1.5 的独立 DLL 和使用说明与该版 ZIP 放在同一目录。 |
+| [docs/implemented/](docs/implemented/) | 已实现功能的规则、源码入口和验收记录，包括[智能归港](docs/implemented/fleet-split-return.md)。 |
+| [docs/planned/](docs/planned/) | 后续扩展规划与想法备忘。 |
+| [release/](release/) | 按版本存放安装包。[v0.5.0](release/v0.5.0/) 的 DLL 和使用说明随 ZIP 提供。v0.1.5 另保留独立 DLL 和使用说明。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 
