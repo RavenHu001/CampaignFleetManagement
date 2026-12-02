@@ -45,6 +45,7 @@ internal sealed partial class FleetPanel
         if (_expanded && !PickingMovement) _dirty = true;
     }
     internal bool EditingText => _visible && _surface is { Alive: true } ui && (ui.Name.isFocused || ui.Search.isFocused);
+    internal bool Renaming => _editor == Editor.RenameShip || _fleetManagement?.Step == FleetManagementStep.Rename;
     // 原版港旗、世界坐标点击和镜头滚轮有各自的入口。在按钮/行上开始的拖动即使越界，
     // 松手当帧也仍由本栏消费，避免落在空白或港旗上的一次操作同时成为原版地图命令。
     internal bool OwnsPointer => _visible && (_captured || _rightCaptured || _moveButton?.Track != null || _context != null

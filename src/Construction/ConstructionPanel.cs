@@ -34,6 +34,7 @@ internal sealed partial class ConstructionPanel
 
     internal bool HasOrder => _order != null;
     internal bool Picking => HasOrder && _visible && CanUseMap();
+    internal bool Renaming => _visible && _renameId != null && CanUseMap();
     internal bool EditingText => _visible && _surface is { Alive: true } ui
         && (ui.Search.isFocused || (_renameInput && _renameInput!.isFocused)) && CanUseMap();
     internal bool EscapeConsumed => _escapeFrame == Time.frameCount;

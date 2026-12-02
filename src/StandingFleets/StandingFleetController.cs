@@ -34,6 +34,7 @@ internal sealed partial class StandingFleetController
     // 当前的菜单状态，不能沿用上一帧的 _visible，否则暂停菜单出现时仍可能调编或移动镜头。
     internal bool OwnsPointer => _visible && _panel.OwnsPointer && CanUsePanel();
     internal bool EditingText => _visible && _panel.EditingText && CanUsePanel();
+    internal bool Renaming => _visible && _panel.Renaming && CanUsePanel();
     internal bool PickingMovement => _visible && _panel.PickingMovement && CanUsePanel();
     internal RosterVesselDetails.Dock? DetailDock => _panel.DetailDock;
     internal bool BlocksConstructionDetails => _panel.BlocksConstructionDetails;

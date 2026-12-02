@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 
 namespace CampaignFleetManagement;
 
-/// <summary>隔开名册与其下方地图的输入。地图背景、港旗和原版／TAF 镜头分别读取输入。</summary>
+/// <summary>协调名册与原版地图、镜头和回合输入。</summary>
 internal static class FleetPanelInput
 {
     [ThreadStatic] private static bool _insidePanelCameraUpdate;
@@ -24,10 +24,12 @@ internal static class FleetPanelInput
             new[] { typeof(string), typeof(Il2CppSystem.Action), typeof(Il2CppSystem.Action), typeof(Il2CppSystem.Action) });
         var page = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.ChangeStateUI), new[] { typeof(GameManager.UIState), typeof(bool) });
         var uiLate = AccessTools.DeclaredMethod(typeof(Ui), nameof(Ui.LateUpdate), Type.EmptyTypes);
+        var nextTurn = AccessTools.DeclaredMethod(typeof(Ui), nameof(Ui.NextTurn), new[] { typeof(bool) });
         var mapInput = AccessTools.DeclaredMethod(typeof(CampaignMap), nameof(CampaignMap.DetectClick), Type.EmptyTypes);
         var unload = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.UnloadCampaign), Type.EmptyTypes);
         if (worldClick == null || portClick == null || update == null || worldQuery == null
-            || menu == null || message == null || page == null || uiLate == null || mapInput == null || unload == null)
+            || menu == null || message == null || page == null || uiLate == null || nextTurn == null
+            || mapInput == null || unload == null)
             throw new MissingMethodException("无法绑定舰队栏地图输入入口。");
         var click = new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowClick)) { priority = Priority.First };
         harmony.Patch(worldClick, prefix: click);
@@ -36,6 +38,9 @@ internal static class FleetPanelInput
         // 原版 DetectClick 的海图右键会调用上面的 OnClickDetected；同一方法的 Esc
         // 分支还会清空已有的地图航线。取消拖动、编辑或上下文菜单时只消费这一帧的 Esc。
         harmony.Patch(mapInput, prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowMapKeyboard)));
+        // 原版键盘快捷键和「下一回合」按钮共用 Ui.NextTurn。输入框收到回车后可能失去焦点，
+        // 因此以重命名窗口是否仍打开为准，让输入框照常处理回车和输入法。
+        harmony.Patch(nextTurn, prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowNextTurn)));
         // 原版切页和打开确认框时立即释放画布及其射线检测。帮助、存读档等其他入口
         // 仍在 LateUpdate 后检查，覆盖舰队栏本帧更新完才弹出窗口的情况。
         var checkMap = new HarmonyMethod(typeof(FleetPanelInput), nameof(CheckMapSurface));
@@ -137,6 +142,12 @@ internal static class FleetPanelInput
         return (to - from).sqrMagnitude >= threshold * threshold;
     }
     private static bool AllowMapKeyboard() => !EscapeBelongsToPanel();
+    private static bool AllowNextTurn()
+    {
+        var mod = Mod.Instance;
+        return mod?.StandingFleets?.Renaming != true && mod?.Construction?.Renaming != true;
+    }
+
     private static bool AllowMenu(bool __0) => !__0 || !EscapeBelongsToPanel();
     private static void CheckMapSurface()
     {
