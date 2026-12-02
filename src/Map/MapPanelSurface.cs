@@ -23,10 +23,18 @@ internal class MapPanelSurface
     internal static readonly Color Accent = new(.388f, .860f, .766f);
     internal static readonly Color Line = new(.252f, .331f, .361f);
     internal static readonly Color ControlFill = new(.175f, .247f, .276f);
+    internal static Color FleetTint(FleetViewFilter filter) => filter == FleetViewFilter.Submarine
+        ? new(.66f, .72f, 1f) : Accent;
+
+    internal void DrawFleetFilterStrip(Rect bounds, FleetViewFilter filter)
+    {
+        if (filter != FleetViewFilter.All)
+            Draw(new Rect(bounds.x + 1, bounds.y + 1, 4, bounds.height - 2), FleetTint(filter), raycast: false);
+    }
     protected readonly RectTransform _root;
     private readonly TMP_FontAsset _font;
     private readonly System.Collections.Generic.List<Tile> _tiles = new();
-    private readonly Dictionary<(string Text, int Size, int Width, bool Bold, int Lines), string> _fittedLabels = new();
+    private readonly Dictionary<(string Text, int Size, int Width, bool Bold, int Lines), (string Text, bool Truncated)> _fittedLabels = new();
     private int _used;
     private RectTransform? _clipRoot;
     private Rect? _clipBounds;
@@ -228,7 +236,7 @@ internal class MapPanelSurface
     internal static Rect Inset(Rect bounds, float margin) =>
         new(bounds.x + margin, bounds.y + margin, bounds.width - 2 * margin, bounds.height - 2 * margin);
 
-    internal void Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
+    internal bool Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
         Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false, int maxLines = 0)
     {
         if (_used == _tiles.Count)
@@ -260,7 +268,7 @@ internal class MapPanelSurface
         if (label.Length == 0)
         {
             if (tile.Label) tile.Label!.gameObject.SetActive(false);
-            return;
+            return false;
         }
         if (!tile.Label)
         {
@@ -278,19 +286,22 @@ internal class MapPanelSurface
         text.enableWordWrapping = wrap;
         text.alignment = right ? TextAlignmentOptions.MidlineRight
             : center ? TextAlignmentOptions.Center : TextAlignmentOptions.MidlineLeft;
-        text.text = maxLines == 0 ? label : FitLabel(text, label, size, bold, maxLines);
+        var fitted = maxLines == 0 ? (label, false) : FitLabel(text, label, size, bold, maxLines);
+        text.text = fitted.Item1;
+        return fitted.Item2;
     }
 
-    private string FitLabel(TextMeshProUGUI text, string label, int size, bool bold, int lines)
+    private (string Text, bool Truncated) FitLabel(TextMeshProUGUI text, string label, int size, bool bold, int lines)
     {
         int width = Mathf.FloorToInt(text.rectTransform.rect.width);
-        if (width <= 0) return label;
+        if (width <= 0) return (label, false);
         var key = (label, size, width, bold, lines);
         if (_fittedLabels.TryGetValue(key, out var saved)) return saved;
 
         // 手动测宽，保留原有遮罩。TMP 的 Truncate 在个别战役字体上会丢掉整行。
         string remaining = label.Replace('\r', ' ').Replace('\n', ' ').Trim();
         var fitted = new List<string>(lines);
+        bool truncated = false;
         for (int line = 0; line < lines && remaining.Length > 0; line++)
         {
             if (Fits(remaining))
@@ -312,6 +323,7 @@ internal class MapPanelSurface
             if (suffix.Length > 0)
             {
                 fitted.Add(remaining[..cut].TrimEnd() + suffix);
+                truncated = true;
                 break;
             }
 
@@ -323,7 +335,7 @@ internal class MapPanelSurface
         }
 
         if (_fittedLabels.Count >= 512) _fittedLabels.Clear();
-        return _fittedLabels[key] = string.Join("\n", fitted);
+        return _fittedLabels[key] = (string.Join("\n", fitted), truncated);
 
         bool Fits(string value) => text.GetPreferredValues(value).x <= width;
     }

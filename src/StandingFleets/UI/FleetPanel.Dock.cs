@@ -17,10 +17,10 @@ internal sealed partial class FleetPanel
     private Vector2Int _dockScreen;
     private Rect Dock => new(DockLeft, DockTop, _dockRight - DockLeft, 178);
     private Rect CommandStrip => new(DockLeft, CommandTop, Dock.width, 63);
-    private float CardStart => DockLeft + 62;
+    private float CardStart => DockLeft + 80;
     private Rect CardViewport => new(CardStart, CardY, _dockRight - CardWidth - 14 - CardStart, CardHeight);
     private static float CardContentWidth(int count) => Math.Max(0, count * CardStride - CardGap);
-    private float MaximumCardOffset => Math.Max(0, CardContentWidth(_controller.Fleets.Count) - CardViewport.width);
+    private float MaximumCardOffset => Math.Max(0, CardContentWidth(VisibleFleets.Count) - CardViewport.width);
     private float CommandButtonWidth => Math.Min(134, CommandStrip.width * .125f);
     private Rect OrderButton(int index) => new(DockLeft + 6 + index * (CommandButtonWidth + 5),
         CommandTop + 5, CommandButtonWidth, 53);
@@ -33,6 +33,9 @@ internal sealed partial class FleetPanel
     private sealed record Tooltip(Rect Anchor, string Text);
     private readonly List<Tooltip> _tooltips = new();
     private Tooltip? _shownTooltip;
+    private CampaignMap? _returnTargetMap;
+    private FleetDestination? _namedReturnTarget;
+    private string? _returnTargetSea;
 
     private void MeasureDock()
     {
@@ -54,7 +57,7 @@ internal sealed partial class FleetPanel
     private void RevealCard(string? id)
     {
         if (id == null) return;
-        var fleets = _controller.Fleets;
+        var fleets = VisibleFleets;
         for (int i = 0; i < fleets.Count; i++)
         {
             if (fleets[i].Id != id) continue;
@@ -76,7 +79,7 @@ internal sealed partial class FleetPanel
             _fleetSummaries.Add(fleet.Id, Summarize(fleet.Members.Select(id => vessels.GetValueOrDefault(id))));
             assigned.UnionWith(fleet.Members);
         }
-        _unassigned = vessels.Values.Where(vessel => !assigned.Contains(vessel.Id))
+        _unassigned = vessels.Values.Where(vessel => ViewFilter.Includes(vessel.IsSubmarine) && !assigned.Contains(vessel.Id))
             .OrderBy(vessel => vessel.Location, StringComparer.CurrentCulture)
             .ThenBy(vessel => vessel.Name, StringComparer.CurrentCulture)
             .ThenBy(vessel => vessel.Id, StringComparer.Ordinal).ToList();
@@ -121,8 +124,7 @@ internal sealed partial class FleetPanel
         var count = new Rect(box.x, box.y, box.width * .40f, 20);
         var weight = new Rect(count.xMax, box.y, box.xMax - count.xMax, 20);
         ui.Draw(count, Cell, $"{(creating ? "已选" : "舰艇")} {summary.Count} 艘", 14, bold: true);
-        ui.Draw(weight, Cell, $"总吨位 {Tonnage(summary)}", 14);
-        if (summary.Tons == null) AddTooltip(weight, "部分舰艇的排水量尚未就绪。");
+        ui.Draw(weight, Cell, summary.Tons == null ? "总吨位 待核对" : $"总吨位 {Tonnage(summary)}", 14);
 
         var state = new Rect(box.x, box.y + 20, box.width, 18);
         var track = new Rect(box.x + 4, state.yMax, box.width - 8, 3);
@@ -165,14 +167,25 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         ui.Frame(Dock);
-        var fleets = _controller.Fleets;
+        var fleets = VisibleFleets;
+        if (ViewFilter != FleetViewFilter.All)
+        {
+            ui.Draw(Inset(Dock, 1), ViewFilter == FleetViewFilter.Submarine
+                ? new Color(.079f, .089f, .155f) : new Color(.044f, .123f, .126f));
+            ui.Draw(new Rect(Dock.x + 1, Dock.y + 1, Dock.width - 2, 3), FleetTint(ViewFilter), raycast: false);
+        }
         _cardOffset = Math.Clamp(_cardOffset, 0, MaximumCardOffset);
         var viewport = CardViewport;
-        var add = new Rect(DockLeft + 7, CardY, 49, CardHeight);
+        float railX = DockLeft + 7;
+        DrawViewFilter(new Rect(railX, CardY, 66, 29), FleetViewFilter.All, "全部");
+        DrawViewFilter(new Rect(railX, CardY + 33, 66, 29), FleetViewFilter.Surface, "▲ 水面");
+        DrawViewFilter(new Rect(railX, CardY + 66, 66, 29), FleetViewFilter.Submarine, "◆ 潜艇");
+        var add = new Rect(railX, CardY + 100, 66, CardHeight - 100);
         ui.Draw(add, Line);
         var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning) : ControlFill;
-        ui.Draw(Inset(add, 1), addFill, "+", 30, true, ink: Accent);
-        AddTooltip(add, "新建舰队");
+        ui.Draw(Inset(add, 1), addFill);
+        ui.Draw(new Rect(add.x + 1, add.y + 2, add.width - 2, 29), Color.clear, "+", 26, true, ink: Accent);
+        ui.Draw(new Rect(add.x + 1, add.y + 31, add.width - 2, 24), Color.clear, "新建舰队", 13, true);
         if (!CommandOpen) _hits.Add(new Hit(add, Area.CreateFleet, null, BeginCreate));
 
         ui.BeginClip(viewport);
@@ -210,13 +223,14 @@ internal sealed partial class FleetPanel
         bool hovered = _dragging && _hoverTarget == (id ?? "");
         bool selected = _expanded && _fleet == id;
         var ui = _surface!;
-        var fill = selected ? Active : Cell;
-        var edge = hovered ? (_dropValid ? Accent : Officer) : selected ? Accent : Line;
+        var fill = selected ? FleetSelectionFill(ViewFilter) : Cell;
+        var edge = hovered ? (_dropValid ? Accent : Officer) : selected ? FleetTint(ViewFilter) : Line;
         ui.Draw(box, edge);
         ui.Draw(Inset(box, 1), fill);
         if (selected || hovered)
             ui.Draw(new Rect(box.x + 1, box.y + 1, box.width - 2, 3), edge, raycast: false);
-        var kind = fleet == null ? "◇ 舰艇池" : fleet.IsSubmarine ? "◆ 潜艇" : "▲ 水面舰";
+        var kind = fleet == null ? ViewFilter == FleetViewFilter.All ? "◇ 舰艇池" : $"◇ {ViewFilter.Label()}"
+            : fleet.IsSubmarine ? "◆ 潜艇" : "▲ 水面舰";
         ui.Draw(new Rect(box.x + 4, box.y + 7, box.width - 8, 19), fill, kind, 13, ink: Muted);
         ui.Draw(new Rect(box.x + 4, box.y + 27, box.width - 8, 41), fill, title, 16, bold: true, maxLines: 2);
         ui.Draw(new Rect(box.x + 4, box.y + 70, box.width - 8, 30), fill, $"{summary.Count} 艘", 23, bold: true);
@@ -241,6 +255,19 @@ internal sealed partial class FleetPanel
             _hits.Add(new Hit(hit, Area.Card, id, CommandOpen ? () => Select(id) : null));
     }
 
+    private static Color FleetSelectionFill(FleetViewFilter filter) =>
+        filter == FleetViewFilter.Submarine ? new(.18f, .23f, .39f) : Active;
+
+    private void DrawViewFilter(Rect box, FleetViewFilter filter, string label)
+    {
+        var ui = _surface!;
+        bool active = ViewFilter == filter;
+        var tint = FleetTint(filter);
+        ui.Draw(box, active ? tint : Line);
+        ui.Draw(Inset(box, 1), active ? FleetSelectionFill(filter) : ControlFill, label, 14, true, ink: active ? tint : Ink, bold: active);
+        _hits.Add(new Hit(box, Area.Control, $"fleet-filter-{filter}", () => SetViewFilter(filter)));
+    }
+
     private void DrawCommandConsole(StandingFleet? fleet)
     {
         var ui = _surface!;
@@ -263,22 +290,64 @@ internal sealed partial class FleetPanel
             fleet != null && _editor == Editor.None, fleet?.ReturnAfterRepair == true);
 
         float x = OrderButton(2).xMax + 8, width = RepairReturnButton.x - x - 6;
-        var upper = new Rect(x, CommandTop + 6, width, 24);
-        var scopeSlot = new Rect(x, upper.y, width * .43f, upper.height);
-        var targetSlot = new Rect(scopeSlot.xMax + 3, upper.y, upper.xMax - scopeSlot.xMax - 3, upper.height);
-        var feedbackSlot = new Rect(x, CommandTop + 33, width, 25);
+        var targetSlot = new Rect(x, CommandTop + 6, width, 24);
+        var scopeSlot = new Rect(x, CommandTop + 33, Math.Min(145, width * .42f), 25);
+        var feedbackSlot = new Rect(scopeSlot.xMax + 3, scopeSlot.y, targetSlot.xMax - scopeSlot.xMax - 3, scopeSlot.height);
+        DrawReturnTarget(targetSlot, fleet?.ReturnTarget);
         DrawStatus(scopeSlot, "范围", scope);
-        var destination = fleet?.ReturnTarget;
-        string target = destination is { } point
-            ? point.PortId == null && !CommandOpen ? "海上归队点 ↗" : DestinationName(point) : "—";
-        DrawStatus(targetSlot, "归队点", target, tooltip: destination is { } shown ? DestinationName(shown) : target);
-        if (!CommandOpen && destination is { PortId: null } atSea)
-            _hits.Add(new Hit(targetSlot, Area.Control, "locate-return-target",
-                () => { if (G.cam) G.cam.LookAtPointEx(new Vector3(atSea.X, atSea.Y, atSea.Z), true, false); }));
 
         string? feedback = _dragging ? _hint : _noticeUntil > 0 ? _notice : warning;
         DrawStatus(feedbackSlot, "反馈", string.IsNullOrEmpty(feedback) ? "—" : feedback,
             caution: warning != null && feedback == warning);
+    }
+
+    private void DrawReturnTarget(Rect box, FleetDestination? point)
+    {
+        if (point == null)
+        {
+            DrawStatus(box, "归队点", "—");
+            return;
+        }
+
+        var ui = _surface!;
+        const float labelWidth = 54;
+        float coordinatesWidth = Math.Min(132, box.width * .46f);
+        bool atSea = point.PortId == null;
+        string name = atSea ? ReturnTargetSea(point) : DestinationName(point);
+        ui.Draw(box, Cell);
+        ui.Draw(new Rect(box.x, box.y, labelWidth, box.height), Color.clear, "归队点", 13, ink: Muted);
+        ui.Draw(new Rect(box.x + labelWidth, box.y, box.width - coordinatesWidth - labelWidth, box.height),
+            Color.clear, name, 14, ink: atSea && !CommandOpen ? Accent : Ink, maxLines: 1);
+        ui.Draw(new Rect(box.xMax - coordinatesWidth, box.y, coordinatesWidth, box.height),
+            Color.clear, $"X {point.X:0.0} / Z {point.Z:0.0}", 13, ink: Muted, right: true);
+        if (atSea && !CommandOpen)
+            _hits.Add(new Hit(box, Area.Control, "locate-return-target",
+                () => { if (G.cam) G.cam.LookAtPointEx(new Vector3(point.X, point.Y, point.Z), true, false); }));
+    }
+
+    private string ReturnTargetSea(FleetDestination point)
+    {
+        var map = CampaignMap.Instance;
+        if (!map) return "海上";
+        if (_returnTargetMap == map && _namedReturnTarget == point) return _returnTargetSea!;
+        var areas = CampaignMap.AreasDb?.Areas;
+        if (areas is not { Count: > 0 }) return "海上";
+
+        // 战役地图用海域中心表示地理位置。任意海面点按海图距离给出附近的海域名。
+        var position = new Vector3(point.X, point.Y, point.Z);
+        float nearest = float.PositiveInfinity;
+        string name = "海上";
+        foreach (var area in areas)
+        {
+            if (!area) continue;
+            float distance = CampaignMap.SqrDistance(position, area.VirtualCenter);
+            if (!float.IsFinite(distance) || distance >= nearest || string.IsNullOrWhiteSpace(area.Name)) continue;
+            nearest = distance;
+            name = $"近 {area.Name}";
+        }
+        _returnTargetMap = map;
+        _namedReturnTarget = point;
+        return _returnTargetSea = name;
     }
 
     private void DrawCommandButton(Rect box, string title, string detail, Action action, bool enabled, bool active, string? warning = null)
@@ -291,18 +360,17 @@ internal sealed partial class FleetPanel
             ink: active || enabled ? Ink : Muted, bold: true);
         ui.Draw(new Rect(box.x + 2, box.y + 28, box.width - 4, 20), fill, detail, 13, true,
             ink: active ? Accent : Muted, maxLines: 1);
-        AddTooltip(box, warning ?? title + "\n" + detail);
         _hits.Add(new Hit(box, Area.Control, title, enabled ? action : null));
     }
 
-    private void DrawStatus(Rect box, string label, string value, bool caution = false, string? tooltip = null)
+    private void DrawStatus(Rect box, string label, string value, bool caution = false)
     {
         var ui = _surface!;
         var fill = caution ? Warning : Cell;
         float labelWidth = label.Length > 2 ? 54 : 42;
         ui.Draw(new Rect(box.x, box.y, labelWidth, box.height), fill, label, 13, ink: Muted);
-        ui.Draw(new Rect(box.x + labelWidth, box.y, box.width - labelWidth, box.height), fill, value, 14, maxLines: 1);
-        if (value != "—") AddTooltip(box, tooltip ?? value);
+        var text = new Rect(box.x + labelWidth, box.y, box.width - labelWidth, box.height);
+        if (ui.Draw(text, fill, value, 14, maxLines: 1)) AddTooltip(text, value);
     }
 
     private void AddTooltip(Rect anchor, string text) => _tooltips.Add(new Tooltip(anchor, text));

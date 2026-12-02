@@ -15,6 +15,56 @@ internal sealed partial class FleetPanel
     private int _typeOffset;
     private Rect _typeButton, _typeMenu;
     private const int VisibleTypeRows = 4;
+    internal FleetViewFilter ViewFilter { get; private set; }
+    private StandingFleet[] _typedFleets = Array.Empty<StandingFleet>();
+    private int _typedRevision = -1;
+
+    private IReadOnlyList<StandingFleet> VisibleFleets
+    {
+        get
+        {
+            if (ViewFilter == FleetViewFilter.All) return _controller.Fleets;
+            if (_typedRevision != _controller.Revision)
+            {
+                _typedFleets = _controller.Fleets.Where(fleet => ViewFilter.Includes(fleet.IsSubmarine)).ToArray();
+                _typedRevision = _controller.Revision;
+            }
+            return _typedFleets;
+        }
+    }
+
+    private void SetViewFilter(FleetViewFilter filter)
+    {
+        if (ViewFilter == filter) return;
+        ViewFilter = filter;
+        _typedRevision = _summaryRevision = -1;
+        CloseContext();
+        CloseFleetManagement();
+        CloseTypeMenu();
+        CloseSortMenu();
+        if (EditingVessel) CloseVesselEditor();
+        _rosterView = null;
+        _rowOffset = _chosenOffset = 0;
+        _cardOffset = 0;
+
+        if (CurrentFleet is { } fleet && !filter.Includes(fleet.IsSubmarine)) DeselectFleet();
+        else
+        {
+            var vessels = _controller.Catalog.Vessels;
+            _checked.RemoveAll(id => !MatchesVisibleType(id));
+            if (_focus != null && !MatchesVisibleType(_focus)) _focus = null;
+            if (_anchor != null && !MatchesVisibleType(_anchor)) _anchor = null;
+            if (filter == FleetViewFilter.Submarine) _surfaceOnly = false;
+            if (_selectedType.Length > 0 && !vessels.Values.Any(ship => filter.Includes(ship.IsSubmarine)
+                && ship.Type.Equals(_selectedType, StringComparison.OrdinalIgnoreCase)))
+                _selectedType = "";
+            ValidateOpenCommand();
+            RevealCard(_fleet);
+
+            bool MatchesVisibleType(string id) => vessels.TryGetValue(id, out var ship) && filter.Includes(ship.IsSubmarine);
+        }
+        _dirty = true;
+    }
 
     private enum PortFilter { All, InPort, OutsidePort }
     private PortFilter _portFilter;
@@ -42,7 +92,7 @@ internal sealed partial class FleetPanel
     {
         if ((_portFilter == PortFilter.InPort && !vessel.InPort)
             || (_portFilter == PortFilter.OutsidePort && vessel.InPort)) return false;
-        if ((_surfaceOnly && vessel.IsSubmarine) || (_selectedType.Length > 0
+        if (!ViewFilter.Includes(vessel.IsSubmarine) || (_surfaceOnly && vessel.IsSubmarine) || (_selectedType.Length > 0
             && !vessel.Type.Equals(_selectedType, StringComparison.OrdinalIgnoreCase))) return false;
         var query = _search.Trim();
         return query.Length == 0 || vessel.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -114,8 +164,10 @@ internal sealed partial class FleetPanel
         _surface.Frame(_typeMenu);
         // 弹层覆盖的行不能再接受点击。把背景登记在名册行之后、选项按钮之前。
         _hits.Add(new Hit(_typeMenu, Area.Control, null, null));
-        Control(new Rect(x + 6, y + 5, cell, 30), "全部舰种", () => ApplyTypeFilter(""), !_surfaceOnly && _selectedType == "");
-        Control(new Rect(x + 12 + cell, y + 5, cell, 30), "全部水面舰", () => ApplyTypeFilter("", true), _surfaceOnly);
+        bool all = ViewFilter == FleetViewFilter.All;
+        Control(new Rect(x + 6, y + 5, all ? cell : w - 12, 30), all ? "全部舰种" : $"全部{ViewFilter.Label()}舰种",
+            () => ApplyTypeFilter(""), !_surfaceOnly && _selectedType == "");
+        if (all) Control(new Rect(x + 12 + cell, y + 5, cell, 30), "全部水面舰", () => ApplyTypeFilter("", true), _surfaceOnly);
         for (int i = 0; i < count; i++)
         {
             string code = _typeOptions[start + i];

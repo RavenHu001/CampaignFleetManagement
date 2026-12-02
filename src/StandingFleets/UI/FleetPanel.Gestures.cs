@@ -138,9 +138,7 @@ internal sealed partial class FleetPanel
             _releaseFrame = Time.frameCount;
             if (_sorting)
             {
-                var fleets = _controller.Fleets;
-                if (_insertionSlot >= 0 && _insertionSlot <= fleets.Count)
-                    _controller.Reorder(_pressed!.Id!, _insertionSlot < fleets.Count ? fleets[_insertionSlot].Id : null);
+                CommitFleetOrder(_pressed!.Id!);
             }
             else if (_dragging)
             {
@@ -180,7 +178,7 @@ internal sealed partial class FleetPanel
 
     private void TrackFleetOrder(Vector2 p, string fleetId)
     {
-        var fleets = _controller.Fleets;
+        var fleets = VisibleFleets;
         var fleet = fleets.FirstOrDefault(f => f.Id == fleetId);
         if (fleet == null) { CancelIntention(); return; }
         if (!_sorting) _nextEdgeScroll = Time.unscaledTime + .45f;
@@ -202,6 +200,19 @@ internal sealed partial class FleetPanel
         if (_insertionSlot != slot) _dirty = true;
         _insertionSlot = slot;
         _surface!.MoveDragCard(p, fleet.Name, slot >= 0 ? "松手插入标线处" : "移至舰队卡之间排序", Officer);
+    }
+
+    private void CommitFleetOrder(string id)
+    {
+        var fleets = VisibleFleets;
+        if (_insertionSlot < 0 || _insertionSlot > fleets.Count || fleets.Count == 0) return;
+        string? before = _insertionSlot < fleets.Count ? fleets[_insertionSlot].Id : null;
+        if (before == null && ViewFilter != FleetViewFilter.All)
+        {
+            string lastVisible = fleets[^1].Id;
+            before = _controller.Fleets.SkipWhile(fleet => fleet.Id != lastVisible).Skip(1).FirstOrDefault()?.Id;
+        }
+        _controller.Reorder(id, before);
     }
 
     private void StartLeftPress(Vector2 p, Hit? hit)

@@ -121,11 +121,12 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         ui.Frame(Roster);
+        ui.DrawFleetFilterStrip(Roster, ViewFilter);
         float titleX = Roster.x + 10;
         var titleBounds = new Rect(titleX, 337, SortButton.x - titleX - 6, 35);
         string title = fleet?.Name ?? "未编组舰艇";
-        ui.Draw(titleBounds, Panel, title, 19, ink: Ink, bold: true, maxLines: 1);
-        AddTooltip(titleBounds, title);
+        if (ViewFilter != FleetViewFilter.All) title = $"{ViewFilter.Label()} · {title}";
+        if (ui.Draw(titleBounds, Panel, title, 19, ink: Ink, bold: true, maxLines: 1)) AddTooltip(titleBounds, title);
         DrawSummary(new Rect(titleX, 372, Roster.width - 20, 42), SummaryFor(fleet), fleet?.IsSubmarine);
         var sort = EffectiveSort(fleet);
         Control(SortButton, sort.ButtonLabel, ToggleSortMenu, _sortMenuOpen, enabled: !EditingVessel, id: "sort");
@@ -295,8 +296,10 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         ui.Frame(Creation);
+        ui.DrawFleetFilterStrip(Creation, ViewFilter);
         float x = CreationNameField.x, width = CreationNameField.width;
-        ui.Draw(new Rect(x, 337, width, 33), Panel, "新建舰队", 19, bold: true);
+        ui.Draw(new Rect(x, 337, width, 33), Panel,
+            ViewFilter == FleetViewFilter.All ? "新建舰队" : $"新建舰队 · {ViewFilter.Label()}", 19, bold: true);
         var selected = _checked.Select(id => _controller.Catalog.Vessels.GetValueOrDefault(id)).ToArray();
         var types = selected.OfType<FleetVessel>().Select(ship => ship.IsSubmarine).Distinct().ToArray();
         DrawSummary(new Rect(x, 413, width, 54), Summarize(selected), types.Length == 1 ? types[0] : null,

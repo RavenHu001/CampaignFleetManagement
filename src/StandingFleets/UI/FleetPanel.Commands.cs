@@ -69,17 +69,18 @@ internal sealed partial class FleetPanel
     }
 
     private void DrawCommandPage(string title, bool whole, int count, string fieldLabel, string fieldValue,
-        string message, string confirmLabel, Action confirm, bool enabled)
+        string message, string confirmLabel, Action? confirm, bool enabled,
+        string hint = "右键空白地图或再点当前命令退出")
     {
         var ui = _surface!;
         ui.Frame(Roster);
+        ui.DrawFleetFilterStrip(Roster, ViewFilter);
         var body = CommandBody;
         var titleRect = new Rect(body.x, Roster.y + 6, 137, 29);
         ui.Draw(titleRect, Panel, title, 19, ink: Accent, bold: true);
         var nameRect = new Rect(titleRect.xMax + 4, titleRect.y, body.xMax - titleRect.xMax - 4, titleRect.height);
         string fleetName = CurrentFleet?.Name ?? "未编组";
-        ui.Draw(nameRect, Panel, fleetName, 17, bold: true, maxLines: 1);
-        AddTooltip(nameRect, fleetName);
+        if (ui.Draw(nameRect, Panel, fleetName, 17, bold: true, maxLines: 1)) AddTooltip(nameRect, fleetName);
 
         var scope = new Rect(body.x, Roster.y + 40, 138, 26);
         DrawStatus(scope, "范围", $"{(whole ? "整队" : "所选")} {count} 艘");
@@ -89,18 +90,18 @@ internal sealed partial class FleetPanel
         var footer = new Rect(body.x, body.yMax + 5, body.width, 27);
         if (message.Length > 0)
         {
-            ui.Draw(footer, Panel, message, 14, ink: Officer, maxLines: 1);
-            AddTooltip(footer, message);
+            if (ui.Draw(footer, Panel, message, 14, ink: Officer, maxLines: 1)) AddTooltip(footer, message);
         }
         else
         {
-            ui.Draw(footer, Panel, "右键空白地图或再点当前命令退出", 13, ink: Muted);
+            ui.Draw(footer, Panel, hint, 13, ink: Muted);
         }
 
         float y = Roster.yMax - 41;
         Control(new Rect(body.xMax - 230, y, 115, 31), "取消", CloseCommand, id: "command-cancel");
-        Control(new Rect(body.xMax - 109, y, 109, 31), confirmLabel, confirm,
-            active: enabled, enabled: enabled, id: "command-confirm");
+        if (confirm != null)
+            Control(new Rect(body.xMax - 109, y, 109, 31), confirmLabel, confirm,
+                active: enabled, enabled: enabled, id: "command-confirm");
     }
 
     private void DrawCommandEmpty(Rect body, string title, string description)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Il2Cpp;
+using UnityEngine;
 using SubRole = Il2Cpp.Submarine.CampaignRole;
 using TaskForce = Il2Cpp.CampaignController.TaskForce;
 
@@ -113,6 +114,32 @@ internal sealed partial class StandingFleetController
     private sealed record RoleWrite(FleetRoleTarget Target, TaskForce? Group, VesselEntity[] Vessels);
 
     internal FleetRolePreview PreviewRoles(FleetCommandScope scope) => PlanRoles(scope, null);
+
+    internal bool LocateRoleGroup(FleetRoleTarget target)
+    {
+        if (!_visible || !_ready || _pending.HasValue || !CanUsePanel()) return false;
+        if (target.PortId is { } portId && G.cam is { } camera && camera
+            && CampaignMap.PortsDb.PortById.TryGetValue(portId, out var port) && port)
+        {
+            var point = port.WorldCoord;
+            if (float.IsFinite(point.x) && float.IsFinite(point.y) && float.IsFinite(point.z))
+            {
+                camera.LookAtPointEx(point, true, false);
+                return true;
+            }
+        }
+        else if (target.AtSea)
+        {
+            foreach (var member in target.Members)
+            {
+                var vessel = Catalog.Resolve(member.Id);
+                if (vessel && vessel!.IsInSea && vessel.SeaGroupId.ToString() == target.Id && Catalog.Locate(member.Id))
+                    return true;
+            }
+        }
+        Report("该编队或泊地当前无法定位。");
+        return false;
+    }
 
     private FleetRolePreview PlanRoles(FleetCommandScope scope, List<RoleWrite>? writes)
     {

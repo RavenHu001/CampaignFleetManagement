@@ -87,7 +87,7 @@ internal sealed partial class FleetPanel
             {
                 int step = wheel > 0 ? -1 : 1;
                 if (_splitPicking) ScrollSplitPreview(p, step);
-                else if (RoleMenuOpen && _roleReview == null && CommandBody.Contains(p)) ScrollRoles(_roleOffset + step);
+                else if (RoleMenuOpen && _roleReview == null && CommandBody.Contains(p)) ScrollRolePage(step);
                 else if (PickingMovement && PreviewBounds.Contains(p)) SetMovePreviewOffset(_previewOffset + step);
             }
         }
@@ -241,12 +241,14 @@ internal sealed partial class FleetPanel
             var line = plan.Lines[i + _previewOffset];
             var row = new Rect(list.x, list.y + i * MovePreviewRowHeight, rowWidth, MovePreviewRowHeight - 2);
             ui.Draw(row, Cell);
-            ui.Draw(new Rect(row.x, row.y, originWidth, row.height), Color.clear, line.Source, 14, maxLines: 1);
+            var sourceBounds = new Rect(row.x, row.y, originWidth, row.height);
+            if (ui.Draw(sourceBounds, Color.clear, line.Source, 14, maxLines: 1)) AddTooltip(sourceBounds, line.Source);
             ui.Draw(new Rect(row.x + originWidth, row.y, countWidth, row.height), Color.clear,
                 $"{line.Count} 艘", 13, true, ink: Muted);
-            ui.Draw(new Rect(row.x + originWidth + countWidth + 4, row.y, rowWidth - originWidth - countWidth - 4, row.height),
-                Color.clear, line.Result, 14, ink: line.Rejected ? Officer : Ink, maxLines: 1);
-            AddTooltip(row, $"{line.Source} · {line.Count} 艘 · {line.Result}");
+            var resultBounds = new Rect(row.x + originWidth + countWidth + 4, row.y,
+                rowWidth - originWidth - countWidth - 4, row.height);
+            if (ui.Draw(resultBounds, Color.clear, line.Result, 14, ink: line.Rejected ? Officer : Ink, maxLines: 1))
+                AddTooltip(resultBounds, line.Result);
         }
 
         void Metric(int index, string label, int value, bool caution = false) =>

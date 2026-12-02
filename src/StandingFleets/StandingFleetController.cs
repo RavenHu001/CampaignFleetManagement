@@ -38,6 +38,7 @@ internal sealed partial class StandingFleetController
     internal bool Renaming => _visible && _panel.Renaming && CanUsePanel();
     internal bool PickingMovement => _visible && _panel.PickingMovement && CanUsePanel();
     internal bool CommandOpen => _visible && _panel.CommandOpen && CanUsePanel();
+    internal FleetViewFilter ViewFilter => _panel.ViewFilter;
     internal RosterVesselDetails.Dock? DetailDock => _panel.DetailDock;
     internal void PickPort(PortElement port) => _panel.PickPort(port);
     internal bool WantsEscape => _visible && _panel.WantsEscape && CanUsePanel();

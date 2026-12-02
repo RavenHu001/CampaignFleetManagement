@@ -25,6 +25,8 @@ internal sealed partial class ConstructionPanel
     private ConstructionPorts.Assignment? _order;
     private string? _portId, _anchor, _focus;
     private string _portName = "", _status = "", _search = "", _type = "";
+    private FleetViewFilter _fleetFilter;
+    private int _fleetFilterCount;
     private bool _open, _visible, _dirty, _typeMenu, _wasEditing;
     private int _portFilter, _buildFilter, _offset, _typeOffset;
     private int _escapeFrame = -1, _releaseFrame = -1;
@@ -74,6 +76,18 @@ internal sealed partial class ConstructionPanel
             CloseSortMenu();
             _nextRefresh = 0;
             _context = context;
+        }
+        var fleetFilter = _mod.StandingFleets?.ViewFilter ?? FleetViewFilter.All;
+        if (_fleetFilter != fleetFilter)
+        {
+            _fleetFilter = fleetFilter;
+            _typeMenu = false;
+            CloseSortMenu();
+            if (_type == "*" && fleetFilter == FleetViewFilter.Submarine
+                || _type.Length > 0 && _type != "*" && !_rows.Any(row => fleetFilter.Includes(row.Submarine)
+                    && row.Type.Equals(_type, StringComparison.OrdinalIgnoreCase)))
+                _type = "";
+            ApplyFilters();
         }
         if (_surface is not { Alive: true })
         {
@@ -140,7 +154,9 @@ internal sealed partial class ConstructionPanel
     private void ApplyFilters(bool resetScroll = true)
     {
         var query = _search.Trim();
-        var filtered = _rows.Where(row => (_type.Length == 0 || (_type == "*" ? !row.Submarine
+        _fleetFilterCount = _rows.Count(row => _fleetFilter.Includes(row.Submarine));
+        var filtered = _rows.Where(row => _fleetFilter.Includes(row.Submarine)
+            && (_type.Length == 0 || (_type == "*" ? !row.Submarine
                 : row.Type.Equals(_type, StringComparison.OrdinalIgnoreCase)))
             && (_portFilter == 0 || (_portFilter == 1) == (row.PortId == null))
             && (_buildFilter == 0 || (_buildFilter == 2) == row.Paused)
@@ -355,6 +371,8 @@ internal sealed partial class ConstructionPanel
         _offset = _typeOffset = _portFilter = _buildFilter = 0;
         _escapeFrame = _releaseFrame = -1;
         _rows = _filtered = Array.Empty<ConstructionVessel>();
+        _fleetFilter = FleetViewFilter.All;
+        _fleetFilterCount = 0;
         _selected.Clear();
         _focus = _anchor = null;
         _type = _search = _status = "";

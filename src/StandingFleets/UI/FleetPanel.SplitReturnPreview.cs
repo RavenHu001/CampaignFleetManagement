@@ -144,8 +144,8 @@ internal sealed partial class FleetPanel
             bool center = port.Load.Id == _destination?.PortId;
             string name = DestinationName(port.Destination) + (center ? " · 中心港" : "");
             var nameBounds = new Rect(line.x + margin, line.y, fleetColumn - line.x - margin, line.height);
-            ui.Draw(nameBounds, Color.clear, name, 14, ink: center ? Accent : Ink, bold: center, raycast: false, maxLines: 1);
-            AddTooltip(nameBounds, name);
+            if (ui.Draw(nameBounds, Color.clear, name, 14, ink: center ? Accent : Ink, bold: center, raycast: false, maxLines: 1))
+                AddTooltip(nameBounds, name);
             ui.Draw(new Rect(fleetColumn, line.y, capacityColumn - fleetColumn - margin, line.height), Color.clear,
                 $"{port.Departure.Count} 艘 · {port.AssignedTonnage:N0} 吨", 15, raycast: false, right: true);
             var usage = new Rect(capacityColumn, line.y + 1, line.xMax - capacityColumn - rowControl, line.height - 9);

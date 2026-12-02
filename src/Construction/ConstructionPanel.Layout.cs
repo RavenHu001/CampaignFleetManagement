@@ -85,9 +85,16 @@ internal sealed partial class ConstructionPanel
         }
 
         ui.Frame(_panel);
+        ui.DrawFleetFilterStrip(_panel, _fleetFilter);
         float x = _panel.x + 10, y = _panel.y, w = _panel.width - 20;
         var sortButton = new Rect(x + w - 161, y + 6, 120, 29);
-        ui.Draw(new Rect(x, y + 5, sortButton.x - x - 6, 32), Panel, Text("在建舰", "Ships under construction"), 19, bold: true);
+        string title = _fleetFilter switch
+        {
+            FleetViewFilter.Surface => Text("在建舰 · 水面", "Construction · Surface"),
+            FleetViewFilter.Submarine => Text("在建舰 · 潜艇", "Construction · Subs"),
+            _ => Text("在建舰", "Ships under construction")
+        };
+        ui.Draw(new Rect(x, y + 5, sortButton.x - x - 6, 32), Panel, title, 19, bold: true, maxLines: 1);
         Button("close", new Rect(x + w - 35, y + 6, 35, 29), "×", Toggle);
         if (_scrap != null)
         {
@@ -199,8 +206,8 @@ internal sealed partial class ConstructionPanel
         float countWidth = detailsButton.x - x - 8;
         bool narrow = countWidth < 150;
         string counts = narrow
-            ? Text($"{_filtered.Length}/{_rows.Length} · 选 {count}", $"{_filtered.Length}/{_rows.Length} · {count} sel.")
-            : Text($"显示 {_filtered.Length}/{_rows.Length} · 已选 {count}", $"{_filtered.Length}/{_rows.Length} shown · {count} selected");
+            ? Text($"{_filtered.Length}/{_fleetFilterCount} · 选 {count}", $"{_filtered.Length}/{_fleetFilterCount} · {count} sel.")
+            : Text($"显示 {_filtered.Length}/{_fleetFilterCount} · 已选 {count}", $"{_filtered.Length}/{_fleetFilterCount} shown · {count} selected");
         const float narrowCountWidth = 116;
         ui.Draw(narrow ? new Rect(x, y + 3, narrowCountWidth, 21)
             : new Rect(x, detailsButton.y, countWidth, detailsButton.height), Panel, counts, 14);
@@ -233,14 +240,15 @@ internal sealed partial class ConstructionPanel
 
     private void DrawTypes(Rect trigger)
     {
-        var options = _rows.Select(row => row.Type).Where(type => type.Length != 0)
+        var options = _rows.Where(row => _fleetFilter.Includes(row.Submarine)).Select(row => row.Type).Where(type => type.Length != 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(type => type, StringComparer.OrdinalIgnoreCase).ToArray();
         const int shown = 6;
         int count = Math.Min(shown, options.Length);
         _typeMaximum = Math.Max(0, options.Length - shown);
         _typeOffset = Math.Clamp(_typeOffset, 0, _typeMaximum);
         float width = Math.Min(218, _panel.width - 20);
-        _typesBounds = new Rect(trigger.x, trigger.yMax + 2, width, 66 + count * 29);
+        int commonRows = _fleetFilter == FleetViewFilter.All ? 2 : 1;
+        _typesBounds = new Rect(trigger.x, trigger.yMax + 2, width, 8 + (commonRows + count) * 29);
         _surface!.Draw(_typesBounds, Line);
         _surface.Draw(Inset(_typesBounds, 1), Panel);
         _hits.Add(new Hit("type-menu", _typesBounds, null));
@@ -250,14 +258,14 @@ internal sealed partial class ConstructionPanel
                 label, () => { _type = type; _typeMenu = false; ApplyFilters(); }, _type == type);
         }
         TypeButton("", Text("全部舰种", "All types"), 0);
-        TypeButton("*", Text("全部水面舰", "Surface ships"), 1);
+        if (commonRows == 2) TypeButton("*", Text("全部水面舰", "Surface ships"), 1);
         float trim = _typeMaximum == 0 ? 0 : 16;
         for (int index = 0; index < count; index++)
         {
             var type = options[_typeOffset + index];
-            TypeButton(type, Text((type + " " + CampaignVessels.TypeName(type)).TrimEnd(), type), index + 2, trim);
+            TypeButton(type, Text((type + " " + CampaignVessels.TypeName(type)).TrimEnd(), type), index + commonRows, trim);
         }
-        var track = new Rect(_typesBounds.xMax - 15, _typesBounds.y + 62, 10, 29 * count);
+        var track = new Rect(_typesBounds.xMax - 15, _typesBounds.y + 4 + 29 * commonRows, 10, 29 * count);
         if (PanelScroll.Create(track, options.Length, shown, _typeOffset) is { } scroll)
             DrawScroll(scroll, value => SetOffset(value, true));
     }

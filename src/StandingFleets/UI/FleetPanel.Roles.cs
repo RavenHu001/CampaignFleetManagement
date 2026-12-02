@@ -11,18 +11,25 @@ internal sealed partial class FleetPanel
     private const int RoleVisibleRows = 9;
     private const float RoleRowHeight = 25;
     private FleetCommandScope? _roleSummaryScope;
+    private FleetCommandScope? _roleMenuScope;
+    private FleetRolePreview? _roleOverview;
     private FleetRolePreview? _rolePreview;
     private FleetRoleAction? _roleReview;
     private string _roleSummary = "—", _roleMessage = "";
     private float _nextRoleRefresh;
     private int _roleOffset, _roleMaximumOffset;
-    private bool RoleMenuOpen => _rolePreview != null;
+    private bool RoleMenuOpen => _roleOverview != null;
 
     private sealed record RoleMenuRow(string Label, string Detail, FleetRoleAction? Action = null, bool Enabled = false, bool Heading = false);
 
     private void RefreshRoleSummary()
     {
         if (!HasMoveCommand || PickingMovement) return;
+        if (RoleMenuOpen)
+        {
+            if (Time.unscaledTime >= _nextRoleRefresh && _rolePreview == null) RefreshRoleOverview();
+            return;
+        }
         var scope = CommandScope();
         if (Time.unscaledTime < _nextRoleRefresh && _roleSummaryScope?.SameSelection(scope) == true) return;
         _nextRoleRefresh = Time.unscaledTime + 3f;
@@ -39,11 +46,12 @@ internal sealed partial class FleetPanel
     {
         try
         {
-            var preview = _controller.PreviewRoles(CommandScope());
-            _rolePreview = preview;
-            _roleSummary = preview.Summary;
+            _roleMenuScope = CommandScope();
+            var preview = _controller.PreviewRoles(RoleOverviewScope());
+            SetRoleOverview(preview);
             _roleReview = null;
             _roleOffset = 0;
+            _roleOverviewOffset = 0;
             _roleMessage = "";
             _dirty = true;
         }
@@ -53,6 +61,13 @@ internal sealed partial class FleetPanel
     private void CloseRoleMenu()
     {
         if (!RoleMenuOpen) return;
+        _roleOverview = null;
+        _roleMenuScope = null;
+        _roleSummaryScope = null;
+        _roleGroups.Clear();
+        _expandedRoleGroups.Clear();
+        _lastRoleGroupClick = null;
+        _roleEditedGroup = null;
         _rolePreview = null;
         _roleReview = null;
         _dirty = true;
@@ -61,14 +76,19 @@ internal sealed partial class FleetPanel
     private void ConfirmRole()
     {
         if (_rolePreview is not { } shown || _roleReview is not { } action) return;
-        var scope = CommandScope();
-        if (!ValidateRoleSelection(scope)) return;
+        if (!ValidateRoleSelection(CommandScope())) return;
+        var scope = shown.Scope;
         try
         {
             if (_controller.ConfirmRoleChange(shown, scope, action, out var current))
             {
-                CloseCommand();
-                _roleSummaryScope = null;
+                BackToRoleOverview();
+                return;
+            }
+            if (_roleEditedGroup is { } group && !current.Targets.All(target => RoleGroupKey.For(target) == group))
+            {
+                BackToRoleOverview();
+                _roleMessage = "舰艇所在编队或港口已变化，请重新选择。";
                 return;
             }
             _rolePreview = current;
@@ -87,7 +107,8 @@ internal sealed partial class FleetPanel
 
     private bool ValidateRoleSelection(FleetCommandScope scope)
     {
-        if (_rolePreview is not { } shown || shown.Scope.SameSelection(scope)) return true;
+        if (_roleOverview == null || _roleMenuScope is { } opened && opened.SameSelection(scope)
+            && _roleOverview.Scope.SameSelection(RoleOverviewScope())) return true;
         // 名册自动移除最后一艘勾选舰时，默认命令范围会变为整队。旧确认必须在这里结束。
         CloseCommand();
         _controller.Report("舰艇选区已变化，请重新打开职责。");
@@ -102,7 +123,11 @@ internal sealed partial class FleetPanel
 
     private void DrawRoleMenu()
     {
-        if (_rolePreview is not { } preview) return;
+        if (_rolePreview is not { } preview)
+        {
+            DrawRoleOverview();
+            return;
+        }
         var ui = _surface!;
         var body = CommandBody;
         DrawCommandPage("设置职责", preview.Scope.WholeFleet, preview.Scope.Members.Length, "新职责",
@@ -126,10 +151,7 @@ internal sealed partial class FleetPanel
             string description = role.Description.Trim().Replace("\\n", "\n");
             var descriptionBounds = new Rect(body.x, body.y + 78, body.width, body.height - 78);
             if (description.Length > 0)
-            {
                 ui.Draw(descriptionBounds, Cell, description, 15, wrap: true);
-                AddTooltip(descriptionBounds, description);
-            }
             Control(new Rect(body.x, Roster.yMax - 41, 110, 31), "返回选项",
                 () => { _roleReview = null; _roleMessage = ""; }, id: "role-back");
             return;
@@ -139,10 +161,14 @@ internal sealed partial class FleetPanel
         if (rows.Count == 0)
         {
             DrawCommandEmpty(body, "当前选区没有可用职责", "检查舰艇位置及编队范围。海上职责需要选中原版编队的所有成员。");
+            Control(new Rect(body.x, Roster.yMax - 41, 110, 31), "返回总览", BackToRoleOverview, id: "role-overview");
             return;
         }
 
-        ui.Draw(new Rect(body.x, body.y, body.width, 28), Panel, "按位置选择要设置的职责", 15, bold: true);
+        ui.Draw(new Rect(body.x, body.y, body.width, 28), Panel, _roleEditedGroup is { } key
+            ? (_roleGroups.FirstOrDefault(group => group.Key == key)?.Name ?? "选择职责") : "按位置批量设置职责",
+            15, bold: true, maxLines: 1);
+        Control(new Rect(body.x, Roster.yMax - 41, 110, 31), "返回总览", BackToRoleOverview, id: "role-overview");
         _roleMaximumOffset = Math.Max(0, rows.Count - RoleVisibleRows);
         _roleOffset = Math.Clamp(_roleOffset, 0, _roleMaximumOffset);
         float y = body.y + 34;
@@ -155,11 +181,14 @@ internal sealed partial class FleetPanel
             var fill = row.Heading ? ControlFill : row.Enabled ? Cell : Panel;
             ui.Draw(rect, fill);
             float labelWidth = rect.width * (row.Heading ? .34f : .42f);
-            ui.Draw(new Rect(rect.x, rect.y, labelWidth, rect.height), Color.clear, row.Label, 14,
-                ink: row.Heading ? Accent : row.Enabled ? Ink : Muted, bold: row.Heading, maxLines: 1);
-            ui.Draw(new Rect(rect.x + labelWidth, rect.y, rect.width - labelWidth, rect.height), Color.clear,
-                row.Detail, 13, ink: row.Action == null && !row.Heading ? Officer : Muted, maxLines: 1, right: true);
-            AddTooltip(rect, $"{row.Label} · {row.Detail}");
+            var labelBounds = new Rect(rect.x, rect.y, labelWidth, rect.height);
+            var detailBounds = new Rect(rect.x + labelWidth, rect.y, rect.width - labelWidth, rect.height);
+            if (ui.Draw(labelBounds, Color.clear, row.Label, 14,
+                ink: row.Heading ? Accent : row.Enabled ? Ink : Muted, bold: row.Heading, maxLines: 1))
+                AddTooltip(labelBounds, row.Label);
+            if (ui.Draw(detailBounds, Color.clear, row.Detail, 13,
+                ink: row.Action == null && !row.Heading ? Officer : Muted, maxLines: 1, right: true))
+                AddTooltip(detailBounds, row.Detail);
             if (row.Action is { } option && row.Enabled)
                 _hits.Add(new Hit(rect, Area.Control, $"role:{option.AtSea}:{option.Role.Submarine}:{option.Role.Index}",
                     () => { _roleReview = option; _roleMessage = ""; _dirty = true; }));
