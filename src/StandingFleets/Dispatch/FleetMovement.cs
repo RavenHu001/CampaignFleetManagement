@@ -175,14 +175,15 @@ internal sealed partial class StandingFleetController
     }
 
     private static string? PrepareRoute(bool submarine, Origin source, Player player, PortElement? target,
-        Vector3 end, List<Route> routes, out MovementAction action, out int? turns, SplitRouteCache? cache, bool screenOnly)
+        Vector3 end, List<Route> routes, out MovementAction action, out int? turns, SplitRouteCache? cache, bool screenOnly,
+        bool replan = false)
     {
         turns = null;
         var group = source.Group;
         bool split = group != null && group.Vessels.Count != source.Ships.Count;
         action = group == null ? MovementAction.Sail : split ? MovementAction.Split : MovementAction.Redirect;
         // 重发已在执行的航令无须再次拆队。海点和同处的港口必须区分，后者要执行入港。
-        if (group != null && (target ? (cache == null ? group.To : ActiveArrival(group))?.Id == target!.Id : !group.To
+        if (!replan && group != null && (target ? (cache == null ? group.To : ActiveArrival(group))?.Id == target!.Id : !group.To
             && (group.Path is { Count: > 0 } && group.IsMoving() ? group.ToPosition == end : Near(group.CurrentPosition(), end))))
         {
             action = MovementAction.SameCourse;
@@ -325,9 +326,11 @@ internal sealed partial class StandingFleetController
                     ship.ReturnAfterRepairToGroup = Il2CppSystem.Guid.Empty;
             }
         RecordExecution(fleet, destination, wholeFleet, accepted);
+        int merged = wholeFleet ? MergeCoincidentGroups(accepted, destination) : 0;
         if (wholeFleet && accepted.Count + current.Waiting > 0) fleet!.ReturnTarget = destination;
         _nextRefresh = 0;
-        Report($"「{fleet?.Name ?? "未编组"}」{accepted.Count} 艘已执行，{current.Waiting} 艘待执行，{ids.Length - accepted.Count - current.Waiting} 艘未接令。" + string.Join(" · ", errors));
+        Report($"「{fleet?.Name ?? "未编组"}」{accepted.Count} 艘已执行，{current.Waiting} 艘待执行，{ids.Length - accepted.Count - current.Waiting} 艘未接令。"
+            + (merged > 0 ? $" 已归并 {merged} 支同航程编队。" : "") + string.Join(" · ", errors));
         return true;
     }
 

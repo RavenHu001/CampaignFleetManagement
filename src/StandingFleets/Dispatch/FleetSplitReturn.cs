@@ -342,6 +342,7 @@ internal sealed partial class StandingFleetController
         }
         int sent = 0, waiting = 0;
         var errors = new List<string>();
+        var routed = new List<(FleetDestination Destination, List<string> Ships)>();
         foreach (var port in plan.Ports.Where(port => port.Departure.Count > 0))
         {
             if (!CampaignMap.PortsDb.PortById.TryGetValue(port.Load.Id, out var currentPort) || !OwnsSplitPort(currentPort, player))
@@ -361,6 +362,7 @@ internal sealed partial class StandingFleetController
                 errors.AddRange(live.Rejected.Select(entry => $"{Catalog.Vessels.GetValueOrDefault(entry.Key)?.Name ?? entry.Key} · {entry.Value}"));
                 RecordExecution(fleet, port.Destination, true, accepted, centerId);
                 sent += accepted.Count;
+                if (accepted.Count > 0) routed.Add((port.Destination, accepted));
                 foreach (var batch in live.Batches.Where(batch => batch.Action == MovementAction.Wait))
                     foreach (var id in batch.Members)
                     {
@@ -376,10 +378,12 @@ internal sealed partial class StandingFleetController
                 _mod.LoggerInstance.Warning($"[Fleet] Split return to {port.Load.Id}: {error}");
             }
         }
+        // 先让所有异港批次完成拆分，再按各目的港归并此时完整可合的编队。
+        int merged = routed.Sum(batch => MergeCoincidentGroups(batch.Ships, batch.Destination));
         if (sent + waiting > 0) fleet.ReturnTarget = null;
         _nextRefresh = 0;
         Report($"「{fleet.Name}」智能归港 · 已接令 {sent} 艘 · 待执行 {waiting} 艘 · 未接令 {ids.Length - sent - waiting} 艘。"
-            + string.Join(" · ", errors));
+            + (merged > 0 ? $" 已归并 {merged} 支同航程编队。" : "") + string.Join(" · ", errors));
         return true;
     }
 

@@ -27,12 +27,13 @@ internal sealed partial class StandingFleetController
 
             // 保留原版另行改航和单舰改令。目的港尚未实际入港时仍可撤令，
             // 包括已经走完最后一段、下一次战役结算才会入港的编队。
-            var goal = voyage.Destination;
-            bool matches = goal.PortId is { } port ? group.To?.Id == port
-                : !group.To && group.IsMoving() && group.ToPosition.Equals(new Vector3(goal.X, goal.Y, goal.Z));
-            if (matches) yield return (id, vessel, group);
+            if (MatchesActiveDestination(group, voyage.Destination)) yield return (id, vessel, group);
         }
     }
+
+    private static bool MatchesActiveDestination(TaskForce group, FleetDestination goal) => goal.PortId is { } port
+        ? group.To?.Id == port
+        : !group.To && group.IsMoving() && group.ToPosition.Equals(new Vector3(goal.X, goal.Y, goal.Z));
 
     private (int Stopped, int Remaining, string? Reason) StopFleetVoyages(StandingFleet fleet)
     {
@@ -41,7 +42,7 @@ internal sealed partial class StandingFleetController
         if (!CampaignMap.CanMoveShips(G.ui.GetPlayer()))
             return (0, active.Length, "当前无法调遣舰艇");
         var data = CampaignController.Instance.CampaignData;
-        int stopped = 0;
+        var stopped = new List<string>();
         string? reason = null;
         foreach (var batch in active.GroupBy(entry => entry.Group.Id.ToString(), StringComparer.Ordinal))
         {
@@ -89,9 +90,10 @@ internal sealed partial class StandingFleetController
                     continue;
                 }
                 fleet.Voyages.Remove(entry.Id);
-                stopped++;
+                stopped.Add(entry.Id);
             }
         }
-        return (stopped, active.Length - stopped, reason);
+        MergeCoincidentGroups(stopped, null);
+        return (stopped.Count, active.Length - stopped.Count, reason);
     }
 }
