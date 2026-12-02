@@ -7,8 +7,7 @@ namespace CampaignFleetManagement;
 internal sealed partial class FleetPanel
 {
     private enum FleetCommand { None, Move, SplitReturn, Roles }
-    private FleetCommand ActiveCommand => _splitPicking ? FleetCommand.SplitReturn : PickingMovement ? FleetCommand.Move
-        : RoleMenuOpen ? FleetCommand.Roles : FleetCommand.None;
+    private FleetCommand ActiveCommand { get; set; }
     internal bool CommandOpen => ActiveCommand != FleetCommand.None;
 
     private Vector2? _commandPress, _commandRightPress;
@@ -19,15 +18,17 @@ internal sealed partial class FleetPanel
     private FleetCommandScope CommandScopeFor(FleetCommand command) => command == FleetCommand.SplitReturn && CurrentFleet is { } fleet
         ? new(fleet.Id, true, fleet.Members.ToArray()) : CommandScope();
 
+    private bool CanUseCommand(FleetCommand command) => HasMoveCommand
+        && (command != FleetCommand.SplitReturn || CurrentFleet != null);
+
     private void ToggleCommand(FleetCommand command)
     {
-        var previous = ActiveCommand;
-        if (previous == command)
+        if (ActiveCommand == command)
         {
             CloseCommand();
             return;
         }
-        if (!HasMoveCommand || (command == FleetCommand.SplitReturn && CurrentFleet == null)) return;
+        if (!CanUseCommand(command)) return;
         CloseCommand();
         CloseContext();
         CloseFleetManagement();
@@ -36,6 +37,27 @@ internal sealed partial class FleetPanel
         EndTextInput();
         _lastClick = null;
         _deselectAt = null;
+        if (command == FleetCommand.SplitReturn)
+        {
+            _splitRange = 500;
+            _splitStrategy = SplitReturnStrategy.Concentrate;
+        }
+        StartCommand(command);
+    }
+
+    private void SelectCommandFleet(string? id)
+    {
+        var command = ActiveCommand;
+        Select(id);
+        if (command != FleetCommand.Roles) RefreshRoleSummary();
+        StartCommand(command);
+    }
+
+    private void StartCommand(FleetCommand command)
+    {
+        ActiveCommand = command;
+        _dirty = true;
+        if (!CanUseCommand(command)) return;
         switch (command)
         {
             case FleetCommand.Move: BeginMovement(CommandScopeFor(command)); break;
@@ -46,6 +68,8 @@ internal sealed partial class FleetPanel
 
     private void CloseCommand()
     {
+        if (CommandOpen) _dirty = true;
+        ActiveCommand = FleetCommand.None;
         if (PickingMovement) EndMovement();
         if (RoleMenuOpen) CloseRoleMenu();
         ClearCommandPress();
@@ -66,6 +90,26 @@ internal sealed partial class FleetPanel
             CloseCommand();
             _controller.Report("舰艇选区已变化，请重新打开命令。");
         }
+        else if (CommandOpen && !PickingMovement && CanUseCommand(ActiveCommand)) StartCommand(ActiveCommand);
+    }
+
+    private void DrawUnavailableCommand()
+    {
+        var (title, field) = ActiveCommand switch
+        {
+            FleetCommand.SplitReturn => ("智能归港", "中心港"),
+            FleetCommand.Roles => ("职责总览", "勾选"),
+            _ => ("移动舰队", "目的地")
+        };
+        var scope = CommandScopeFor(ActiveCommand);
+        DrawCommandPage(title, scope.WholeFleet, scope.Members.Length, field, "—", "", "", null, false);
+        if (CurrentFleet == null)
+            DrawCommandEmpty(CommandBody, "未编组舰艇", ActiveCommand == FleetCommand.SplitReturn
+                ? "切换到有成员的舰队继续智能归港。" : "可切换到其他舰队，或退出命令后从名册勾选舰艇。");
+        else if (scope.Members.Length == 0)
+            DrawCommandEmpty(CommandBody, "当前舰队没有舰艇", "切换到有成员的舰队继续。");
+        else
+            DrawCommandEmpty(CommandBody, "职责暂不可用", "舰艇状态更新后可重试。");
     }
 
     private void DrawCommandPage(string title, bool whole, int count, string fieldLabel, string fieldValue,

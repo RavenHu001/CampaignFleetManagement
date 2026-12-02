@@ -72,12 +72,13 @@ internal sealed partial class FleetPanel
             ui.Name.gameObject.SetActive(false);
             switch (ActiveCommand)
             {
-                case FleetCommand.Move: DrawMovePicker(); break;
-                case FleetCommand.SplitReturn:
+                case FleetCommand.Move when PickingMovement: DrawMovePicker(); break;
+                case FleetCommand.SplitReturn when PickingMovement:
                     DrawSplitMap(ui);
                     DrawSplitPicker();
                     break;
-                case FleetCommand.Roles: DrawRoleMenu(); break;
+                case FleetCommand.Roles when RoleMenuOpen: DrawRoleMenu(); break;
+                default: DrawUnavailableCommand(); break;
             }
             DrawDock();
             DrawCommandConsole(fleet);

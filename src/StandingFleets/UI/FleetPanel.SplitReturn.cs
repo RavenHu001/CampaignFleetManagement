@@ -34,11 +34,8 @@ internal sealed partial class FleetPanel
 
     private void BeginSplitReturn()
     {
-        if (CurrentFleet is not { Members.Count: > 0 } || !HasMoveCommand) return;
         BeginMovement(CommandScopeFor(FleetCommand.SplitReturn));
         _splitPicking = true;
-        _splitRange = 500;
-        _splitStrategy = SplitReturnStrategy.Concentrate;
         _splitMessage = "";
     }
 

@@ -210,9 +210,12 @@ internal sealed partial class FleetPanel
             viewport.width, _cardOffset) is { } scroll)
             DrawScrollTrack(scroll, offset => _cardOffset = offset);
         var add = CreateFleetButton;
-        ui.Draw(add, Line);
-        var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning) : ControlFill;
-        ui.Draw(Inset(add, 1), addFill, "+", 30, true, ink: Accent);
+        bool creating = _editor == Editor.Create;
+        var addTint = creating ? FleetTint(ViewFilter) : Accent;
+        ui.Draw(add, creating ? addTint : Line);
+        var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning)
+            : creating ? FleetSelectionFill(ViewFilter) : ControlFill;
+        ui.Draw(Inset(add, 1), addFill, "+", 30, true, ink: addTint);
         if (!CommandOpen) _hits.Add(new Hit(add, Area.CreateFleet, null, BeginCreate));
 
         var pool = FleetPoolCard;
@@ -255,7 +258,7 @@ internal sealed partial class FleetPanel
         if (summary.Repairing > 0)
             ui.Draw(new Rect(box.x + 4, box.y + 137, box.width - 8, 13), fill, $"维修中 {summary.Repairing} 艘", 12, ink: Officer);
         if (!CommandOpen || !selected)
-            _hits.Add(new Hit(hit, Area.Card, id, CommandOpen ? () => Select(id) : null));
+            _hits.Add(new Hit(hit, Area.Card, id, CommandOpen ? () => SelectCommandFleet(id) : null));
     }
 
     private static Color FleetSelectionFill(FleetViewFilter filter) =>
@@ -363,7 +366,7 @@ internal sealed partial class FleetPanel
             ink: active || enabled ? Ink : Muted, bold: true);
         ui.Draw(new Rect(box.x + 2, box.y + 28, box.width - 4, 20), fill, detail, 13, true,
             ink: active ? Accent : Muted, maxLines: 1);
-        _hits.Add(new Hit(box, Area.Control, title, enabled ? action : null));
+        _hits.Add(new Hit(box, Area.Control, title, enabled || active ? action : null));
     }
 
     private void DrawStatus(Rect box, string label, string value, bool caution = false)
