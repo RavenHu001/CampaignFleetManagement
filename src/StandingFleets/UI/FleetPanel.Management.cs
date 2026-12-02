@@ -19,6 +19,7 @@ internal sealed partial class FleetPanel
                 {
                     FleetManagementStep.Menu => 149,
                     FleetManagementStep.Rename => 120,
+                    FleetManagementStep.CancelOrder => 130,
                     _ => 110
                 };
                 const float cardMenuWidth = 310;
@@ -109,8 +110,9 @@ internal sealed partial class FleetPanel
         }
 
         bool disband = menu.Step == FleetManagementStep.Disband;
-        ui.Draw(new Rect(x, box.y + 35, width, 29), Panel,
-            disband ? $"解散后，{fleet.Members.Count} 艘舰艇将移入未编组。" : "撤销整队目标及其待令？", 15);
+        ui.Draw(new Rect(x, box.y + 35, width, disband ? 29 : 44), Panel,
+            disband ? $"解散后，{fleet.Members.Count} 艘舰艇将移入未编组。" : "撤销整队目标及待令，并让执行整队航程的舰艇就地停驻？",
+            15, wrap: !disband);
         float half = (width - 6) / 2;
         Control(new Rect(x, box.yMax - 40, half, 32), disband ? "确认解散" : "撤销命令", () =>
         {

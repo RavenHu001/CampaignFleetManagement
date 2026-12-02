@@ -89,18 +89,16 @@ internal sealed partial class StandingFleetController
             }
             if (group != null && (group.Controller?.Pointer != player.Pointer || !group.Vessels.Contains(vessel)))
                 reason = "海上编队归属已变化";
-            else if (vessel.DelayedForBattle || group?.GroupMovingToBattle == true || group?.GroupMovingFromBattle == true)
-                wait = "等待战斗结束";
-            else if (group != null && (group.IsConvoyMission || !group.BusyForEvent.Equals(Il2CppSystem.Guid.Empty)))
-                wait = "等待编队任务结束";
-            else if (vessel.status is not (VesselEntity.Status.Normal or VesselEntity.Status.InSea))
-                wait = vessel.status == VesselEntity.Status.Mothballed ? "待启用" : Ui.VesselStatusToString(vessel, true);
-            else if (group == null && !port)
+            else
             {
-                // 原版刚解除维修或战斗锁定时，编队和港口引用可能稍晚才就绪。
-                // 对已有待令继续等待，下一次检查从实际位置规划。
-                if (automatic) wait = "等待出发位置就绪";
-                else reason = "无可用出发点";
+                wait = MovementWaitReason(vessel, group);
+                if (wait == null && group == null && !port)
+                {
+                    // 原版刚解除维修或战斗锁定时，编队和港口引用可能稍晚才就绪。
+                    // 对已有待令继续等待，下一次检查从实际位置规划。
+                    if (automatic) wait = "等待出发位置就绪";
+                    else reason = "无可用出发点";
+                }
             }
             if (wait != null && Catalog.Vessels[member].IsSubmarine && !target && BeyondSubRange(port ?? group?.OriginPort, end, vessel.Range()))
                 reason = "超出潜艇航程";
@@ -160,6 +158,20 @@ internal sealed partial class StandingFleetController
                 batches.Add(new(originKey, action, source.Ships.Select(v => v.id.ToString()).ToArray(), Turns: turns));
             else foreach (var vessel in source.Ships) rejected[vessel.id.ToString()] = failure;
         }
+    }
+
+    private static string? MovementWaitReason(VesselEntity vessel, TaskForce? group)
+    {
+        if (vessel.DelayedForBattle || group?.GroupMovingToBattle == true || group?.GroupMovingFromBattle == true)
+            return "等待战斗结束";
+        if (group != null && (group.IsConvoyMission || !group.BusyForEvent.Equals(Il2CppSystem.Guid.Empty)))
+            return "等待编队任务结束";
+        return vessel.status switch
+        {
+            VesselEntity.Status.Normal or VesselEntity.Status.InSea => null,
+            VesselEntity.Status.Mothballed => "待启用",
+            _ => Ui.VesselStatusToString(vessel, true)
+        };
     }
 
     private static string? PrepareRoute(bool submarine, Origin source, Player player, PortElement? target,

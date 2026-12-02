@@ -31,7 +31,7 @@ internal sealed partial class StandingFleetController
 
     internal bool HasFleetOrder(StandingFleet fleet) =>
         fleet.ReturnTarget != null || fleet.Voyages.Values.Any(voyage => voyage.SplitCenterId != null)
-        || _orders.Values.Any(order => IsFleetOrder(order, fleet.Id));
+        || _orders.Values.Any(order => IsFleetOrder(order, fleet.Id)) || ActiveFleetVoyages(fleet).Any();
 
     private static bool IsFleetOrder(DeferredMove order, string fleetId) =>
         (order.WholeFleet || order.RepairReturn) && order.FleetId == fleetId;
@@ -39,12 +39,15 @@ internal sealed partial class StandingFleetController
     internal bool CancelFleetOrder(string fleetId) => Change(() =>
     {
         var fleet = _roster.Find(fleetId) ?? throw new InvalidOperationException("舰队已解散。");
+        var (stopped, remaining, reason) = StopFleetVoyages(fleet);
         fleet.ReturnTarget = null;
         foreach (var (id, voyage) in fleet.Voyages.ToArray())
             if (voyage.SplitCenterId != null) fleet.Voyages[id] = voyage with { SplitCenterId = null };
-        foreach (var (id, order) in _orders.ToArray())
-            if (IsFleetOrder(order, fleetId)) _orders.Remove(id);
-        return "已撤销整队目标及其待令。";
+        var waiting = _orders.Where(entry => IsFleetOrder(entry.Value, fleetId)).Select(entry => entry.Key).ToArray();
+        foreach (var id in waiting) _orders.Remove(id);
+        _nextRefresh = 0;
+        return $"已撤令 · 已停航 {stopped} 艘 · 已撤待令 {waiting.Length} 艘"
+            + (remaining > 0 ? $" · 仍在途 {remaining} 艘（{reason}）" : "");
     });
 
     private void RemoveDepartedOrders()
