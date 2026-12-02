@@ -93,4 +93,4 @@ dotnet build -c Release
 
 v0.3.0 至 v0.5.0 的开发验证使用本机游戏副本和隔离战役存档。存档来源、运行目录和验证范围见[开发版隔离验证](docs/implemented/fleet-page-performance.md#开发版隔离验证)。
 
-[开发方案](docs/implemented/development-draft.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)
+[开发方案](docs/implemented/development-draft.md) · [界面绘制与图片素材接入](docs/implemented/ui-rendering.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)
