@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using Il2Cpp;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using static CampaignFleetManagement.MapPanelSurface;
 
 namespace CampaignFleetManagement;
@@ -42,11 +41,18 @@ internal sealed partial class FleetPanel
 
     private void EndMovement()
     {
-        if (_splitPicking) EndSplitReturn();
         _moveIds = null;
+        if (_splitPicking) ClearSplitPreview();
+        else ClearMovePreview();
+        _splitPicking = false;
+    }
+
+    private void ClearMovePreview()
+    {
         _destination = null;
         _marker = null;
         _preview = null;
+        _moveTip = "";
         _previewOffset = 0;
         _dirty = true;
     }
@@ -60,10 +66,11 @@ internal sealed partial class FleetPanel
             CloseCommand();
             return;
         }
+        var pixel = new Vector2(p.x * Screen.width / Width, (Height - p.y) * Screen.height / Height);
         if (down)
         {
             _commandButton = hit;
-            _commandPress = hit != null || (PickingMovement && !Inside(p) && !OverGameUi(p)) ? p : null;
+            _commandPress = hit != null || (PickingMovement && !Inside(p) && !FleetPanelInput.OverGameUi(pixel)) ? p : null;
             if (hit?.Track is { } pressedTrack)
             {
                 ScrollTo(pressedTrack, p, begin: true);
@@ -102,33 +109,16 @@ internal sealed partial class FleetPanel
             _releaseFrame = Time.frameCount;
             return;
         }
-        if (!PickingMovement || Inside(p) || OverGameUi(p) || _portClickFrame == Time.frameCount) return;
+        if (!PickingMovement || Inside(p) || FleetPanelInput.OverGameUi(pixel) || _portClickFrame == Time.frameCount) return;
         // 沿用地图摄像机和真实地图碰撞体，避免读到上一帧的 lastMousePosition。
         var camera = Camera.main;
         var collider = CampaignMap.Instance?.Collider;
-        var pixel = new Vector3(p.x * Screen.width / Width, (Height - p.y) * Screen.height / Height);
         if (camera && collider && collider!.Raycast(camera!.ScreenPointToRay(pixel), out var point, float.MaxValue))
         {
             var port = CampaignMap.Instance!.ClickOnPort(point.point);
             if (port) PickPort(port!);
             else if (!_splitPicking) PreviewMovement(point.point);
         }
-    }
-
-    private static bool OverGameUi(Vector2 p)
-    {
-        var events = EventSystem.current;
-        if (!events) return false;
-        // 按下、松手各检查一次当前像素。EventSystem 的缓存有时仍是上一帧停留的按钮。
-        var pointer = new PointerEventData(events)
-        {
-            position = new Vector2(p.x * Screen.width / Width, (Height - p.y) * Screen.height / Height)
-        };
-        var hits = new Il2CppSystem.Collections.Generic.List<RaycastResult>();
-        events.RaycastAll(pointer, hits);
-        for (int i = 0; i < hits.Count; i++)
-            if (hits[i].module?.TryCast<UnityEngine.UI.GraphicRaycaster>() != null) return true;
-        return false;
     }
 
     internal void PickPort(PortElement port)

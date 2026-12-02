@@ -40,7 +40,6 @@ internal sealed partial class FleetPanel
         CloseTypeMenu();
         EndTextInput();
         _editor = Editor.None;
-        _deselectAt = null;
         _lastClick = null;
         var anchor = card ?? ManagementBounds;
         if (card.HasValue) anchor.y = CommandTop;
@@ -83,7 +82,7 @@ internal sealed partial class FleetPanel
         var box = menu.Bounds;
         // 射线层拦截外部点按，使关闭子窗的点击不会同时触发原版控件。
         ui.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        _hits.Add(new Hit(box, Area.Control, null, null));
+        _hits.Add(new Hit(box, Area.Control, "fleet-management-panel", null));
         if (menu.Step == FleetManagementStep.Rename)
         {
             var layout = ui.RenameDialog(box, $"重命名舰队 · {fleet.Name}");

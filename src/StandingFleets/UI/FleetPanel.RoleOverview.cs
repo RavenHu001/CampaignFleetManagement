@@ -152,7 +152,7 @@ internal sealed partial class FleetPanel
         var body = CommandBody;
         DrawCommandPage("职责总览", overview.Scope.WholeFleet, overview.Scope.Members.Length, "勾选",
             _checked.Count > 0 ? $"{_checked.Count} 艘" : "整队范围", _roleMessage, "", null, false,
-            hint: "双击编队或泊地定位 · 右键空白地图退出");
+            hint: "双击编队或泊地定位 · 右键留白处返回");
         if (_roleGroups.Count == 0)
         {
             DrawCommandEmpty(body, "暂无舰艇职责", "舰艇状态更新后可查看海上编队或在港职责。");

@@ -39,15 +39,23 @@ internal sealed partial class FleetPanel
         _splitMessage = "";
     }
 
-    private void EndSplitReturn()
+    private void CancelSplitConfirmation()
     {
         _splitWork?.Dispose();
         _splitWork = null;
+        _splitConfirming = false;
+        _splitMessage = "";
+        _dirty = true;
+    }
+
+    private void ClearSplitPreview()
+    {
+        CancelSplitConfirmation();
+        ClearMovePreview();
         _splitRoutes = null;
         _splitPreview = null;
         ClearSplitPreviewDisplay();
         MapPortMarkers.Clear(_splitFlags);
-        _splitPicking = _splitConfirming = false;
         _splitHover = null;
         _splitView = null;
         _splitPointer = null;
@@ -88,7 +96,7 @@ internal sealed partial class FleetPanel
     private void UpdateSplitPreview()
     {
         if (!_splitPicking) return;
-        if (_splitWork != null)
+        if (_splitWork != null && !(_splitConfirming && FleetPanelInput.FleetBackPending))
         {
             try
             {
@@ -124,14 +132,7 @@ internal sealed partial class FleetPanel
             }
             catch (Exception error)
             {
-                _splitWork?.Dispose();
-                _splitWork = null;
-                _splitConfirming = false;
-                _splitPreview = null;
-                _splitRoutes = null;
-                _destination = null;
-                MapPortMarkers.Clear(_splitFlags);
-                ClearSplitPreviewDisplay();
+                ClearSplitPreview();
                 _splitMessage = error.Message;
                 _dirty = true;
             }

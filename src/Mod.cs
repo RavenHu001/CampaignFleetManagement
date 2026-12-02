@@ -165,6 +165,7 @@ public sealed class Mod : MelonMod
 
     public override void OnUpdate()
     {
+        FleetPanelInput.UpdateRightBack();
         if (Construction != null && UnityEngine.Time.unscaledTime >= _nextConstructionRetry)
         {
             try { Construction.Update(); }
@@ -214,6 +215,7 @@ public sealed class Mod : MelonMod
         // 恢复 Unity 对象时可能同步触发原版回调。先解除这些钩子对本实例的访问，
         // 再还原界面并撤回由独立 Harmony ID 安装的补丁。
         Instance = null;
+        FleetPanelInput.ResetRightBack();
         _standingFleetHarmony?.UnpatchSelf();
         _mapInputHarmony?.UnpatchSelf();
         Construction?.Reset();

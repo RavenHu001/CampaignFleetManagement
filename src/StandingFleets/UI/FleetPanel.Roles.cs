@@ -121,6 +121,13 @@ internal sealed partial class FleetPanel
         _dirty = true;
     }
 
+    private void BackToRoleOptions()
+    {
+        _roleReview = null;
+        _roleMessage = "";
+        _dirty = true;
+    }
+
     private void DrawRoleMenu()
     {
         if (_rolePreview is not { } preview)
@@ -153,7 +160,7 @@ internal sealed partial class FleetPanel
             if (description.Length > 0)
                 ui.Draw(descriptionBounds, Cell, description, 15, wrap: true);
             Control(new Rect(body.x, Roster.yMax - 41, 110, 31), "返回选项",
-                () => { _roleReview = null; _roleMessage = ""; }, id: "role-back");
+                BackToRoleOptions, id: "role-back");
             return;
         }
 

@@ -5,14 +5,6 @@ namespace CampaignFleetManagement;
 
 internal static class RosterSelection
 {
-    internal static string? Deselect(List<string> selected, ref string? anchor, string? focus, string id)
-    {
-        selected.Remove(id);
-        string? remaining = selected.Count > 0 ? selected[^1] : null;
-        if (anchor == id) anchor = remaining;
-        return focus == id ? remaining : focus;
-    }
-
     internal static string? Select<T>(IReadOnlyList<T> rows, Func<T, string> key, List<string> selected,
         ref string? anchor, string id, bool range, bool toggle)
     {

@@ -35,6 +35,8 @@ internal sealed partial class FleetPanel
         SelectSplitDetails(SplitDetailView.None);
     }
 
+    private void BackToSplitPorts() => SelectSplitDetails(SplitDetailView.None);
+
     private void SetSplitPreviewDisplay(SplitReturnPreview preview)
     {
         _splitAssigned = preview.Ports.Where(port => port.Departure.Count > 0).ToArray();
@@ -176,7 +178,7 @@ internal sealed partial class FleetPanel
             _ => "未安排舰艇"
         };
         ui.Draw(new Rect(content.x + 3, content.y, content.width - 84, headerHeight), Panel, title, 16, bold: true, maxLines: 1);
-        Control(new Rect(content.xMax - 76, content.y, 76, 24), "返回港口", () => SelectSplitDetails(SplitDetailView.None));
+        Control(new Rect(content.xMax - 76, content.y, 76, 24), "返回港口", BackToSplitPorts);
         float y = content.y + headerHeight;
         float width = content.width - (_splitVessels.Length > SplitVesselVisible ? 16 : 0);
         for (int i = 0; i < SplitVesselVisible && _splitVesselOffset + i < _splitVessels.Length; i++)

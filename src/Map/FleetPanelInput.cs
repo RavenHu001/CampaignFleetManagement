@@ -7,7 +7,7 @@ using UnityEngine.EventSystems;
 namespace CampaignFleetManagement;
 
 /// <summary>协调名册与原版地图、镜头和回合输入。</summary>
-internal static class FleetPanelInput
+internal static partial class FleetPanelInput
 {
     [ThreadStatic] private static bool _insidePanelCameraUpdate;
     private static bool _loggedMapClick;
@@ -59,8 +59,9 @@ internal static class FleetPanelInput
 
     private static bool AllowClick()
     {
+        BeginRightBack();
         var mod = Mod.Instance;
-        return mod?.Picker.IsPickingOnMap != true && mod?.Construction?.Picking != true
+        return !RightBackOwnsPress && mod?.Picker.IsPickingOnMap != true && mod?.Construction?.Picking != true
             && mod?.Construction?.OwnsPointer != true && mod?.StandingFleets?.CommandOpen != true
             && mod?.StandingFleets?.OwnsPointer != true;
     }
@@ -70,7 +71,7 @@ internal static class FleetPanelInput
         if (mod == null) return true;
         var fleets = mod.StandingFleets;
         var construction = mod.Construction;
-        if (construction?.OwnsPointer == true || fleets?.OwnsPointer == true) return false;
+        if (RightBackOwnsPress || construction?.OwnsPointer == true || fleets?.OwnsPointer == true) return false;
         // 原版页选港、在建舰分配和现役移动共享同一旗标入口。未接管时放行以打开原版港口详情。
         bool legacy = mod.Picker.IsPickingOnMap;
         bool building = construction?.Picking == true;
@@ -156,14 +157,18 @@ internal static class FleetPanelInput
         Mod.Instance?.Construction?.HideIfMapBlocked();
     }
     // 在原版释放舰艇、港口和 HUD 之前销毁依附其上的状态。
-    private static void ResetConstruction() => Mod.Instance?.Construction?.Reset();
+    private static void ResetConstruction()
+    {
+        ResetRightBack();
+        Mod.Instance?.Construction?.Reset();
+    }
 
     private static void BeginCamera(out bool __state)
     {
         __state = _insidePanelCameraUpdate;
         var mod = Mod.Instance;
-        _insidePanelCameraUpdate = mod?.StandingFleets?.EditingText == true || mod?.StandingFleets?.OwnsPointer == true
-            || mod?.Construction?.EditingText == true || mod?.Construction?.OwnsPointer == true;
+        _insidePanelCameraUpdate = RightBackBlocksCamera || mod?.StandingFleets?.EditingText == true || mod?.Construction?.EditingText == true
+            || (!DraggingMapBack && (mod?.StandingFleets?.OwnsPointer == true || mod?.Construction?.OwnsPointer == true));
     }
     private static void EndCamera(bool __state) => _insidePanelCameraUpdate = __state;
     private static void MapInput(ref bool __result)

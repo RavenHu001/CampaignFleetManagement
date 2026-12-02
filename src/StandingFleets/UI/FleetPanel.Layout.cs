@@ -169,7 +169,7 @@ internal sealed partial class FleetPanel
         Control(detailsButton, "详情", () => _details.Toggle(hasTarget),
             active: detailBounds.HasValue || (_details.Enabled && !hasTarget),
             enabled: _editor == Editor.None, id: "details");
-        Control(clear, "清选", () => { _checked.Clear(); _focus = _anchor = null; }, id: "clear-selection");
+        Control(clear, "清选", ClearVesselSelection, id: "clear-selection");
         DrawScrollbar(RosterScroll, rows.Count, VisibleRows, _rowOffset, offset => _rowOffset = offset);
         if (detailBounds is { } bounds)
         {
@@ -318,7 +318,7 @@ internal sealed partial class FleetPanel
         }
         DrawScrollbar(new Rect(x + 292, 475, 13, 201), _checked.Count, pageSize, _chosenOffset, offset => _chosenOffset = offset);
         Control(new Rect(x, 704, width - 100, 35), "确认建队", CreateFleet, active: true);
-        Control(new Rect(x + width - 94, 704, 94, 35), "取消", () => _editor = Editor.None);
+        Control(new Rect(x + width - 94, 704, 94, 35), "取消", CloseCreateEditor);
     }
 
 }

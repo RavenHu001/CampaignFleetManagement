@@ -215,12 +215,7 @@ internal sealed partial class ConstructionPanel
         ui.Draw(new Rect(statusX, y + 3, x + width - statusX, 21), Panel, _status, 14, ink: Muted);
         Button("details", detailsButton, Text("详情", "Details"), () => _details.Toggle(hasTarget),
             showingDetails || (_details.Enabled && !hasTarget), !HasAction);
-        Button("clear", clearButton, Text("清选", "Clear"), () =>
-        {
-            _selected.Clear();
-            _anchor = _focus = null;
-            _status = "";
-        }, enabled: count != 0);
+        Button("clear", clearButton, Text("清选", "Clear"), ClearVesselSelection, enabled: count != 0);
         Button("assign", assignButton, Text("分配完工港", "Assign port"), BeginPicking,
             enabled: _filtered.Any(row => row.CanAssign && _selected.Contains(row.Id)));
     }
@@ -294,11 +289,13 @@ internal sealed partial class ConstructionPanel
 
     private void HandlePointer()
     {
-        if (EscapeConsumed) return;
+        if (EscapeConsumed || FleetPanelInput.RightBackOwnsPress) return;
         var screenPoint = (Vector2)Input.mousePosition;
         var pointer = FromScreen(screenPoint);
         var inside = Inside(pointer);
         var hit = HitAt(pointer);
+        if (inside && (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1) || Input.mouseScrollDelta.y != 0))
+            FleetPanelInput.NoteRosterInput(FleetPanelInput.RosterSide.Construction);
         if (HandleRightPointer(pointer, screenPoint, hit, inside)) return;
         if (Input.GetMouseButtonDown(0) && _sortMenuOpen && !_sortMenuBounds.Contains(pointer) && hit?.Key != "sort")
         {
@@ -357,12 +354,12 @@ internal sealed partial class ConstructionPanel
 
     private bool HandleRightPointer(Vector2 pointer, Vector2 screenPoint, Hit? hit, bool inside)
     {
-        if (Input.GetMouseButtonDown(1) && (inside || _menu != null || _sortMenuOpen) && _press == null)
+        if (Input.GetMouseButtonDown(1) && inside && _press == null && _mod.StandingFleets?.HasPointerGesture != true)
         {
             _rightCaptured = true;
             _rightPress = !HasOrder && !EditingAction && !_sortMenuOpen && hit?.VesselId != null ? new Press(hit, screenPoint, 0) : null;
-            CloseSortMenu();
-            if (_menu != null) CloseActions();
+            if (_sortMenuOpen) CloseSortMenu();
+            else if (_menu != null) CloseActions();
         }
         if (!_rightCaptured) return false;
         if (_rightPress is { } captured && FleetPanelInput.PastDragThreshold(captured.ScreenPoint, screenPoint))

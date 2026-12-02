@@ -30,12 +30,14 @@ internal sealed partial class FleetPanel
 
     private void PointerInput()
     {
+        if (FleetPanelInput.RightBackOwnsPress) { _lastClick = null; return; }
         var construction = Mod.Instance?.Construction;
         bool escape = Input.GetKeyDown(KeyCode.Escape) && construction?.EscapeConsumed != true;
         var pointer = Pointer();
         bool leftDown = Input.GetMouseButtonDown(0), rightDown = Input.GetMouseButtonDown(1);
         if (!_captured && !_rightCaptured && construction != null
-            && (construction.OwnsPointer || construction.EditingText || construction.EscapeConsumed))
+            && (construction.OwnsPointer || construction.EditingText || construction.EscapeConsumed)
+            && !(rightDown && Inside(pointer) && !construction.ContainsPointer(pointer) && !construction.HasPointerGesture))
         {
             // 鼠标停在右侧时仍可退出左侧的活动菜单。只转发已归属左侧的按键。
             if (escape && WantsEscape) FeedPointer(pointer, false, false, false, false, false, false, true, 0);
@@ -43,6 +45,8 @@ internal sealed partial class FleetPanel
             if (_sortMenuOpen && (leftDown || rightDown)) CloseSortMenu();
             return;
         }
+        if ((leftDown || rightDown || Input.mouseScrollDelta.y != 0) && Inside(pointer))
+            FleetPanelInput.NoteRosterInput(FleetPanelInput.RosterSide.Fleet);
         FeedPointer(pointer, leftDown, UnityEngine.Input.GetMouseButton(0),
             UnityEngine.Input.GetMouseButtonUp(0), rightDown,
             UnityEngine.Input.GetMouseButton(1), UnityEngine.Input.GetMouseButtonUp(1),
@@ -55,16 +59,8 @@ internal sealed partial class FleetPanel
         if (!_visible) return;
         if (CommandOpen)
         {
-            if (!escape && HandleCommandMapRightClick(p, rightDown, rightHeld, rightUp)) return;
             CommandPointer(p, HitAt(p), leftDown, leftHeld, leftUp, escape, wheel);
             return;
-        }
-        // 帧率低时，迟到的第二次按下可能是本帧收到的第一个事件。
-        if (leftDown)
-        {
-            FinishCardClick(Time.unscaledTime);
-            FinishRowClick(Time.unscaledTime);
-            if (_dirty) Render();
         }
         var hit = HitAt(p);
         if (escape && WantsEscape)
@@ -84,9 +80,7 @@ internal sealed partial class FleetPanel
         _textWasFocused = EditingText;
         if (rightDown)
         {
-            _deselectAt = null;
             _lastClick = null;
-            CancelRowClick();
             StartRightPress(p, hit);
         }
         // 右击和拖动也按整段手势判定，划出再回到原卡片不会打开菜单。
@@ -217,9 +211,6 @@ internal sealed partial class FleetPanel
 
     private void StartLeftPress(Vector2 p, Hit? hit)
     {
-        if (hit != null) _deselectAt = null;
-        if (_rowDeselect is { } pending && (hit?.Kind != Area.Row || hit.Id != pending.Id))
-            FinishRowClick(Time.unscaledTime, force: true);
         if (hit == null || _lastClickKind != hit.Kind || _lastClick != hit.Id) _lastClick = null;
         bool outside = !Inside(p);
         bool popupDismissed = false;
@@ -259,33 +250,9 @@ internal sealed partial class FleetPanel
         if (hit?.Track is { } track) ScrollTo(track, p, begin: true);
     }
 
-    private bool HandleCommandMapRightClick(Vector2 p, bool down, bool held, bool up)
-    {
-        if (down && _commandPress == null
-            && !Inside(p) && !OverGameUi(p))
-            _commandRightPress = p;
-        if (_commandRightPress is not { } start) return false;
-        if (PastDragThreshold(start, p) || (!held && !down && !up))
-        {
-            _commandRightPress = null;
-            return true;
-        }
-        if (up)
-        {
-            _commandRightPress = null;
-            if (!Inside(p) && !OverGameUi(p))
-            {
-                CloseCommand();
-                // 松手帧仍由 Mod 消费，避免同一次右键进入原版地图操作。
-                _releaseFrame = Time.frameCount;
-            }
-        }
-        return true;
-    }
-
     private void StartRightPress(Vector2 p, Hit? hit)
     {
-        if (!_captured && _context == null && _fleetManagement == null && !TypeMenuOpen && !_sortMenuOpen && !Inside(p)) return;
+        if (!_captured && !Inside(p)) return;
         _rightCaptured = true;
         _rightOrigin = null;
         _rightPress = p;
@@ -368,7 +335,6 @@ internal sealed partial class FleetPanel
     private void CancelRowClick()
     {
         if (_lastClickKind == Area.Row) _lastClick = null;
-        _rowDeselect = null;
     }
 
     private void CancelGesture()

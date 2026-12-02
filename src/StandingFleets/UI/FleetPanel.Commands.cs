@@ -10,7 +10,7 @@ internal sealed partial class FleetPanel
     private FleetCommand ActiveCommand { get; set; }
     internal bool CommandOpen => ActiveCommand != FleetCommand.None;
 
-    private Vector2? _commandPress, _commandRightPress;
+    private Vector2? _commandPress;
     private Hit? _commandButton;
 
     private static Rect CommandBody => new(Roster.x + 10, Roster.y + 76, Roster.width - 20, 266);
@@ -36,7 +36,6 @@ internal sealed partial class FleetPanel
         CloseTypeMenu();
         EndTextInput();
         _lastClick = null;
-        _deselectAt = null;
         if (command == FleetCommand.SplitReturn)
         {
             _splitRange = 500;
@@ -73,7 +72,6 @@ internal sealed partial class FleetPanel
         if (PickingMovement) EndMovement();
         if (RoleMenuOpen) CloseRoleMenu();
         ClearCommandPress();
-        _commandRightPress = null;
     }
 
     private void ClearCommandPress()
@@ -114,7 +112,7 @@ internal sealed partial class FleetPanel
 
     private void DrawCommandPage(string title, bool whole, int count, string fieldLabel, string fieldValue,
         string message, string confirmLabel, Action? confirm, bool enabled,
-        string hint = "右键空白地图或再点当前命令退出")
+        string hint = "右键留白处返回上一级 · 取消退出命令")
     {
         var ui = _surface!;
         ui.Frame(Roster);

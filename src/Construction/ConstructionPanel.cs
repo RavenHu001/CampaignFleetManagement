@@ -192,12 +192,15 @@ internal sealed partial class ConstructionPanel
         if (HasOrder) return;
         bool range = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         bool toggle = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-        if (!range && !toggle && _selected.Contains(id))
-        {
-            _focus = RosterSelection.Deselect(_selected, ref _anchor, _focus, id);
-            _status = "";
-        }
-        else SelectRow(id, range, toggle);
+        if (range || toggle || !_selected.Contains(id)) SelectRow(id, range, toggle);
+    }
+
+    private void ClearVesselSelection()
+    {
+        _selected.Clear();
+        _anchor = _focus = null;
+        _status = "";
+        _dirty = true;
     }
 
     private void Toggle()
@@ -299,9 +302,14 @@ internal sealed partial class ConstructionPanel
     internal void CancelPicking()
     {
         _order = null;
+        ClearPortPreview();
+        MapPortMarkers.Clear(_markers);
+    }
+
+    private void ClearPortPreview()
+    {
         _portId = null;
         _portName = "";
-        MapPortMarkers.Clear(_markers);
         _dirty = true;
     }
 

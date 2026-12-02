@@ -26,8 +26,6 @@ internal sealed partial class FleetPanel
     private const float DoubleClickInterval = .15f;
     private Area _lastClickKind;
     private float _lastClickTime;
-    private float? _deselectAt;
-    private (string Id, float At)? _rowDeselect;
     private bool _doublePress;
     private Vector2 _press;
     private Hit? _pressed;
@@ -123,8 +121,6 @@ internal sealed partial class FleetPanel
         if (_dirty) Render();
         UpdateMoveMarker();
         PointerInput();
-        FinishCardClick(Time.unscaledTime);
-        FinishRowClick(Time.unscaledTime);
         if (_dirty) Render();
     }
 
@@ -143,8 +139,6 @@ internal sealed partial class FleetPanel
         else if (EditingText) EndTextInput();
         _textWasFocused = false;
         _lastClick = null;
-        _deselectAt = null;
-        _rowDeselect = null;
         _details.BeginDraw();
         _visible = false;
         _surface?.SetVisible(false);
@@ -182,8 +176,6 @@ internal sealed partial class FleetPanel
         _fleet = id;
         RevealCard(id);
         _anchor = _editedShip = _focus = _lastClick = null;
-        _deselectAt = null;
-        _rowDeselect = null;
         _scrapReview = null;
         _checked.Clear();
         _rowOffset = 0;
@@ -214,6 +206,13 @@ internal sealed partial class FleetPanel
         _dirty = true;
     }
 
+    private void CloseCreateEditor()
+    {
+        EndTextInput();
+        _editor = Editor.None;
+        _dirty = true;
+    }
+
     private void CreateFleet()
     {
         if (!_controller.Create(_surface!.Name.text.Trim(), _checked.ToArray(), out var id, _fleet)) return;
@@ -237,26 +236,19 @@ internal sealed partial class FleetPanel
         {
             bool range = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool toggle = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
-            _rowDeselect = null;
             if (range || toggle) { SelectRow(hit.Id, range, toggle); return; }
             if (_doublePress) { _controller.Locate(hit.Id); return; }
-            // 已选行先保留到双击窗口结束，期间仍可从原选区开始拖放。
-            if (_checked.Contains(hit.Id)) _rowDeselect = (hit.Id, now + DoubleClickInterval);
-            else SelectRow(hit.Id, false, false);
+            if (!_checked.Contains(hit.Id)) SelectRow(hit.Id, false, false);
         }
         else if (hit.Kind == Area.Card)
         {
             if (!_expanded || _fleet != hit.Id) Select(hit.Id);
-            else if (hit.Id == null) { DeselectFleet(); return; }
-            else if (_doublePress)
+            else if (hit.Id != null && _doublePress)
             {
-                _deselectAt = null;
                 if (CurrentFleet?.Flagship is { } flagship) _controller.Locate(flagship);
                 else _controller.Report("当前舰队没有可定位的旗舰。");
                 return;
             }
-            // 首击松手后给第二次按下留出窗口，确认双击仍需原卡片上松手。
-            else _deselectAt = now + DoubleClickInterval;
         }
         else { hit.Click?.Invoke(); return; }
         _lastClick = hit.Id;
@@ -264,18 +256,11 @@ internal sealed partial class FleetPanel
         _lastClickTime = now;
     }
 
-    private void FinishCardClick(float now)
+    private void ClearVesselSelection()
     {
-        if (_deselectAt is { } at && now > at && !_captured && !_rightCaptured)
-            DeselectFleet();
-    }
-
-    private void FinishRowClick(float now, bool force = false)
-    {
-        if (_rowDeselect is not { } pending || (!force && now <= pending.At) || _captured || _rightCaptured) return;
-        _rowDeselect = null;
+        _checked.Clear();
+        _focus = _anchor = null;
         _lastClick = null;
-        _focus = RosterSelection.Deselect(_checked, ref _anchor, _focus, pending.Id);
         _dirty = true;
     }
 
