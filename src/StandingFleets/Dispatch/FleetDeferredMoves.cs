@@ -63,7 +63,7 @@ internal sealed partial class StandingFleetController
     private void SetWaiting(string id, string reason, bool blocked)
     {
         var order = _orders[id];
-        if (order.Reason == reason && order.NeedsNewOrder == blocked) return;
+        if (order.ReceiptUnverified || (order.Reason == reason && order.NeedsNewOrder == blocked)) return;
         _orders[id] = order with { Reason = reason, NeedsNewOrder = blocked };
         Revision++;
     }
@@ -75,7 +75,8 @@ internal sealed partial class StandingFleetController
         if (_orders.Count == 0 || !CampaignMap.Instance || !CampaignMap.CanMoveShips(G.ui.GetPlayer())) return;
         RemoveDepartedOrders();
         // 普通修后归队跟随舰队目标，分港待令保留各舰确认过的港口。
-        foreach (var (id, order) in _orders.Where(e => e.Value.RepairReturn).ToArray())
+        // 接令待核对的旧令保留到显式下令或撤销，即使智能归港清除了整队归队点。
+        foreach (var (id, order) in _orders.Where(e => e.Value.RepairReturn && !e.Value.ReceiptUnverified).ToArray())
         {
             var fleet = _roster.Find(order.FleetId!);
             if (fleet?.ReturnAfterRepair != true || (order.SplitCenterId == null && fleet.ReturnTarget == null))
@@ -86,7 +87,7 @@ internal sealed partial class StandingFleetController
                 Revision++;
             }
         }
-        var batches = _orders.Where(entry => !entry.Value.NeedsNewOrder)
+        var batches = _orders.Where(entry => !entry.Value.NeedsNewOrder && !entry.Value.ReceiptUnverified)
             .GroupBy(entry => (Fleet: OwnerOf(entry.Key), entry.Value.Destination,
                 FleetDirected: entry.Value.WholeFleet || entry.Value.RepairReturn, entry.Value.SplitCenterId)).ToArray();
         foreach (var batch in batches)
@@ -111,13 +112,14 @@ internal sealed partial class StandingFleetController
                         preview = PlanDeparture(fleetId, available, destination, routes, automatic: true, split: cache);
                     }
                 }
-                var accepted = ExecuteRoutes(preview, routes, out var errors, center == null ? null : destination.PortId);
-                RecordExecution(fleetId == null ? null : _roster.Find(fleetId), destination, whole, accepted, center);
+                var execution = ExecuteRoutes(preview, routes, destination);
+                RecordExecution(fleetId == null ? null : _roster.Find(fleetId), destination, whole, execution, center);
                 foreach (var route in routes)
                     foreach (var ship in route.Source.Ships)
                         if (_orders.ContainsKey(ship.id.ToString())) SetWaiting(ship.id.ToString(), "原版未接受派令", true);
-                if (accepted.Count > 0 || errors.Count > 0)
-                    Report($"已执行 {accepted.Count} 艘舰的待令。" + string.Join(" · ", errors));
+                if (execution.Accepted.Count > 0 || execution.Unverified.Count > 0 || execution.Errors.Count > 0)
+                    Report($"已执行 {execution.Accepted.Count} 艘舰的待令。"
+                        + ReceiptNotice(execution.Unverified.Count) + string.Join(" · ", execution.Errors));
             }
             catch (Exception error)
             {

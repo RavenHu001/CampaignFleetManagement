@@ -14,7 +14,8 @@ internal sealed record FleetVoyage(FleetDestination Destination, bool WholeFleet
 // 待令按舰艇编号随战役保存，未编组舰也可以持有。记录仅包含不可变值。
 internal sealed record DeferredMove(FleetDestination Destination, string? FleetId, bool WholeFleet, string Reason,
     bool NeedsNewOrder = false, bool RepairReturn = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SplitCenterId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SplitCenterId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ReceiptUnverified = false);
 internal sealed record FleetSnapshot(StandingFleet[] Fleets, Dictionary<string, DeferredMove> Orders)
 {
     internal static FleetSnapshot Empty() => new(Array.Empty<StandingFleet>(), new());

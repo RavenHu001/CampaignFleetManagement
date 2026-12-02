@@ -203,7 +203,7 @@ internal sealed partial class StandingFleetController
 
         foreach (var (id, order) in _orders)
         {
-            if (order.SplitCenterId == null || order.NeedsNewOrder || order.FleetId != OwnerOf(id)
+            if (order.SplitCenterId == null || order.NeedsNewOrder || order.ReceiptUnverified || order.FleetId != OwnerOf(id)
                 || order.Destination.PortId is not { } target || !result.TryGetValue(target, out var load)
                 || !Catalog.Vessels.TryGetValue(id, out var ship) || load.Counted.Contains(id)) continue;
             // 已有异港在途的舰在旧港维持占用，直到实际改航。若同时有确认待令，新港也要保留其泊位。
@@ -340,7 +340,7 @@ internal sealed partial class StandingFleetController
             if (shown.Capacity != currentPorts[shown.Id].GetPortCapacity() || shown.Docked != current.Docked
                 || shown.Inbound != current.Inbound || shown.Reserved != current.Reservations.Values.Sum()) return false;
         }
-        int sent = 0, waiting = 0;
+        int sent = 0, waiting = 0, unverified = 0;
         var errors = new List<string>();
         var routed = new List<(FleetDestination Destination, List<string> Ships)>();
         foreach (var port in plan.Ports.Where(port => port.Departure.Count > 0))
@@ -357,12 +357,13 @@ internal sealed partial class StandingFleetController
                 var ships = port.Departure.Batches.SelectMany(batch => batch.Members).ToArray();
                 var routes = new List<Route>();
                 var live = PlanDeparture(fleetId, ships, port.Destination, routes, split: cache);
-                var accepted = ExecuteRoutes(live, routes, out var failed, port.Load.Id);
-                errors.AddRange(failed);
+                var execution = ExecuteRoutes(live, routes, port.Destination);
+                RecordExecution(fleet, port.Destination, true, execution, centerId);
+                errors.AddRange(execution.Errors);
                 errors.AddRange(live.Rejected.Select(entry => $"{Catalog.Vessels.GetValueOrDefault(entry.Key)?.Name ?? entry.Key} · {entry.Value}"));
-                RecordExecution(fleet, port.Destination, true, accepted, centerId);
-                sent += accepted.Count;
-                if (accepted.Count > 0) routed.Add((port.Destination, accepted));
+                sent += execution.Accepted.Count;
+                unverified += execution.Unverified.Count;
+                if (execution.Accepted.Count > 0) routed.Add((port.Destination, execution.Accepted));
                 foreach (var batch in live.Batches.Where(batch => batch.Action == MovementAction.Wait))
                     foreach (var id in batch.Members)
                     {
@@ -382,8 +383,8 @@ internal sealed partial class StandingFleetController
         int merged = routed.Sum(batch => MergeCoincidentGroups(batch.Ships, batch.Destination));
         if (sent + waiting > 0) fleet.ReturnTarget = null;
         _nextRefresh = 0;
-        Report($"「{fleet.Name}」智能归港 · 已接令 {sent} 艘 · 待执行 {waiting} 艘 · 未接令 {ids.Length - sent - waiting} 艘。"
-            + (merged > 0 ? $" 已归并 {merged} 支同航程编队。" : "") + string.Join(" · ", errors));
+        Report($"「{fleet.Name}」智能归港 · 已接令 {sent} 艘 · 待执行 {waiting} 艘 · 未接令 {ids.Length - sent - waiting - unverified} 艘。"
+            + ReceiptNotice(unverified) + (merged > 0 ? $" 已归并 {merged} 支同航程编队。" : "") + string.Join(" · ", errors));
         return true;
     }
 

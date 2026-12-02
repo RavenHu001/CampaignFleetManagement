@@ -33,6 +33,8 @@ internal sealed partial class StandingFleetController
 
     private sealed record Route(Origin Source, NativeVessels Ships, Move To, MapPath Full, MapPath ByTurn,
         Segments Segments);
+    private sealed record RouteExecution(List<string> Accepted, List<string> Unverified, List<string> Errors);
+    private readonly record struct RouteReceipt(bool Known, HashSet<IntPtr>? Members = null);
 
     internal DeparturePreview PreviewDeparture(string? fleetId, string[] ids, FleetDestination destination) =>
         PlanDeparture(fleetId, ids, destination, new List<Route>());
@@ -185,8 +187,7 @@ internal sealed partial class StandingFleetController
         bool split = group != null && group.Vessels.Count != source.Ships.Count;
         action = group == null ? MovementAction.Sail : split ? MovementAction.Split : MovementAction.Redirect;
         // 重发已在执行的航令无须再次拆队。海点和同处的港口必须区分，后者要执行入港。
-        if (!replan && group != null && (target ? (cache == null ? group.To : ActiveArrival(group))?.Id == target!.Id : !group.To
-            && (group.Path is { Count: > 0 } && group.IsMoving() ? group.ToPosition == end : Near(group.CurrentPosition(), end))))
+        if (!replan && group != null && AlreadyOnCourse(group, target, end, splitReturn: cache != null))
         {
             action = MovementAction.SameCourse;
             if (cache != null) turns = Math.Max(1, group.Path.Count - group.CurrentPositionIndex - 1);
@@ -248,6 +249,20 @@ internal sealed partial class StandingFleetController
     {
         var full = Pathfinding.Find(start, end, out bool reachable, player, false);
         return reachable && full is { Count: > 0 } ? full : null;
+    }
+
+    private static bool AlreadyOnCourse(TaskForce group, PortElement? target, Vector3 end, bool splitReturn)
+    {
+        if (group.PathInvalid) return false;
+        bool hasPath = group.Path is { Count: > 0 };
+        // 原版可能只写完目标字段就出错。已有航程的实际终点也要能到达目标导航点。
+        if (target)
+            return hasPath && (splitReturn ? ActiveArrival(group) : group.To)?.Id == target!.Id
+                && Near(group.DestinationPosition(), end);
+        if (group.To) return false;
+        return hasPath && group.IsMoving()
+            ? SameRoutePoint(group.ToPosition, end) && Near(group.DestinationPosition(), end)
+            : Near(group.CurrentPosition(), end);
     }
 
     private static bool BeyondSubRange(PortElement? home, Vector3 end, float range)
@@ -318,7 +333,8 @@ internal sealed partial class StandingFleetController
 
         // 确认前不写待令。原版已接受的舰移除旧令，仍需等待的舰用新目标覆盖旧目标。
         // 已知不可执行的舰在预览中单列，本次确认不会替它接受新令。
-        var accepted = ExecuteRoutes(current, routes, out var errors);
+        var execution = ExecuteRoutes(current, routes, destination);
+        RecordExecution(fleet, destination, wholeFleet, execution);
         foreach (var batch in current.Batches.Where(b => b.Action == MovementAction.Wait))
             foreach (var member in batch.Members)
             {
@@ -327,73 +343,138 @@ internal sealed partial class StandingFleetController
                 if (Catalog.Resolve(member) is { isRepairing: true } ship)
                     ship.ReturnAfterRepairToGroup = Il2CppSystem.Guid.Empty;
             }
-        RecordExecution(fleet, destination, wholeFleet, accepted);
-        int merged = wholeFleet ? MergeCoincidentGroups(accepted, destination) : 0;
-        if (wholeFleet && accepted.Count + current.Waiting > 0) fleet!.ReturnTarget = destination;
+        int sent = execution.Accepted.Count, unverified = execution.Unverified.Count;
+        int merged = wholeFleet ? MergeCoincidentGroups(execution.Accepted, destination) : 0;
+        if (wholeFleet && sent + current.Waiting > 0) fleet!.ReturnTarget = destination;
         _nextRefresh = 0;
-        Report($"「{fleet?.Name ?? "未编组"}」{accepted.Count} 艘已执行，{current.Waiting} 艘待执行，{ids.Length - accepted.Count - current.Waiting} 艘未接令。"
-            + (merged > 0 ? $" 已归并 {merged} 支同航程编队。" : "") + string.Join(" · ", errors));
+        Report($"「{fleet?.Name ?? "未编组"}」{sent} 艘已执行，{current.Waiting} 艘待执行，{ids.Length - sent - current.Waiting - unverified} 艘未接令。"
+            + ReceiptNotice(unverified) + (merged > 0 ? $" 已归并 {merged} 支同航程编队。" : "")
+            + string.Join(" · ", execution.Errors));
         return true;
     }
 
-    private List<string> ExecuteRoutes(DeparturePreview current, List<Route> routes, out List<string> errors,
-        string? expectedPort = null)
+    private RouteExecution ExecuteRoutes(DeparturePreview current, List<Route> routes, FleetDestination destination)
     {
-        var accepted = current.Batches.Where(b => b.Action is MovementAction.Docked or MovementAction.SameCourse)
-            .SelectMany(b => b.Members).ToList();
-        errors = new();
-        foreach (var route in routes)
+        var result = new RouteExecution(current.Batches.Where(b => b.Action is MovementAction.Docked or MovementAction.SameCourse)
+            .SelectMany(b => b.Members).ToList(), new(), new());
+        if (routes.Count == 0) return result;
+        var data = CampaignController.Instance.CampaignData;
+        var player = G.ui.GetPlayer();
+        // 先保存所有批次的 GUID 和名称。原版开始写入后，后续批次仍可用这份快照对账。
+        var batches = routes.Select(route => (Route: route, Name: route.Source.Name,
+            Ships: route.Source.Ships.Select(vessel => (Id: vessel.id.ToString(), Vessel: vessel)).ToArray())).ToArray();
+        foreach (var (route, name, ships) in batches)
         {
+            string? returnedGroup = null;
             try
             {
-                var group = ApplyRoute(route);
-                if (expectedPort != null) continue; // 在 finally 中按原版实时结果核对分港派令。
-                if (group == null) { errors.Add(route.Source.Name + "未接受"); continue; }
-                foreach (var vessel in route.Source.Ships)
-                    if (vessel.SeaGroupId.Equals(group.Id)) accepted.Add(vessel.id.ToString());
+                returnedGroup = ApplyRoute(route)?.Id.ToString();
             }
             catch (Exception ex)
             {
-                errors.Add(route.Source.Name + "派令异常");
-                _mod.LoggerInstance.Warning($"[Fleet] {route.Source.Name}: {ex}");
+                _mod.LoggerInstance.Warning($"[Fleet] Apply route from {name}: {ex}");
             }
-            finally
+
+            // 原版先写入编队与航程，再刷新地图。调用中途异常时仍按已生效的逐舰结果记账。
+            var groups = new Dictionary<string, RouteReceipt>(StringComparer.Ordinal);
+            int rejected = 0;
+            foreach (var (id, vessel) in ships)
             {
-                if (expectedPort != null)
+                try
                 {
-                    int received = 0;
-                    try
+                    if (!vessel || vessel.player is not { } owner)
+                        result.Unverified.Add(id);
+                    else if (owner.Pointer != player.Pointer)
+                        rejected++;
+                    else if (!vessel.IsInSea)
                     {
-                        var data = CampaignController.Instance.CampaignData;
-                        foreach (var vessel in route.Source.Ships)
-                            if ((VesselCatalog.IsInPort(vessel) && vessel.PortLocation?.Id == expectedPort)
-                                || (vessel.IsInSea && data.GetTaskForce(vessel.SeaGroupId) is { } actual
-                                    && actual.Vessels.Contains(vessel) && actual.To?.Id == expectedPort && actual.Path is { Count: > 0 }))
-                            {
-                                accepted.Add(vessel.id.ToString());
-                                received++;
-                            }
+                        var actualPort = vessel.PortLocation;
+                        if (!actualPort) result.Unverified.Add(id);
+                        else if (destination.PortId is { } port && actualPort!.Id == port) result.Accepted.Add(id);
+                        else rejected++;
                     }
-                    catch (Exception ex) { _mod.LoggerInstance.Warning($"[Fleet] Read split route to {expectedPort}: {ex}"); }
-                    if (received != route.Source.Ships.Count)
-                        errors.Add($"{route.Source.Name} · {route.Source.Ships.Count - received} 艘未确认接令");
+                    else
+                    {
+                        var groupId = vessel.SeaGroupId;
+                        string key = groupId.ToString();
+                        if (!groups.TryGetValue(key, out var receipt))
+                        {
+                            receipt = ReadRouteReceipt(data, player, groupId, route.ByTurn, destination, key != returnedGroup);
+                            groups.Add(key, receipt);
+                        }
+                        if (!receipt.Known) result.Unverified.Add(id);
+                        else if (receipt.Members?.Contains(vessel.Pointer) == true) result.Accepted.Add(id);
+                        else rejected++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    result.Unverified.Add(id);
+                    _mod.LoggerInstance.Warning($"[Fleet] Verify receipt for {id}: {ex}");
                 }
             }
+            if (rejected > 0) result.Errors.Add($"{name} · {rejected} 艘未接令");
         }
-        return accepted;
+        return result;
     }
 
-    private void RecordExecution(StandingFleet? fleet, FleetDestination destination, bool whole, List<string> accepted,
+    private RouteReceipt ReadRouteReceipt(CampaignController.Data data, Player player, Il2CppSystem.Guid groupId,
+        MapPath planned, FleetDestination destination, bool verifyAllPoints)
+    {
+        try
+        {
+            if (data.GetTaskForce(groupId) is not { } group || group.Controller is not { } owner
+                || group.Vessels is not { } members) return default;
+            if (owner.Pointer != player.Pointer || group.PathInvalid || group.Path is not { Count: > 0 } actual)
+                return new(true);
+            bool targetMatches = destination.PortId is { } port ? group.To?.Id == port
+                : !group.To && SameRoutePoint(group.ToPosition, new(destination.X, destination.Y, destination.Z));
+            if (!targetMatches || actual.Count != planned.Count || !SameRoutePoint(actual[actual.Count - 1], planned[planned.Count - 1]))
+                return new(true);
+            // BaseMoveShips 复制每回合航段。异常或返回编队不一致时逐点回查，排除仍在执行的旧航程。
+            if (verifyAllPoints)
+                for (int i = 0; i < actual.Count - 1; i++)
+                    if (!SameRoutePoint(actual[i], planned[i])) return new(true);
+
+            var pointers = new HashSet<IntPtr>();
+            for (int i = 0; i < members.Count; i++)
+                if (members[i] is { } member && member) pointers.Add(member.Pointer);
+            return new(true, pointers);
+        }
+        catch (Exception ex)
+        {
+            _mod.LoggerInstance.Warning($"[Fleet] Verify route for task force {groupId}: {ex}");
+            return default;
+        }
+    }
+
+    private static string ReceiptNotice(int unverified) => unverified > 0 ? $" {unverified} 艘接令待核对。" : "";
+
+    private void RecordExecution(StandingFleet? fleet, FleetDestination destination, bool whole, RouteExecution execution,
         string? splitCenterId = null)
     {
-        foreach (var member in accepted)
+        foreach (var member in execution.Accepted)
         {
             _orders.Remove(member);
             if (fleet != null) fleet.Voyages[member] = new(destination, whole, splitCenterId);
         }
+        foreach (var member in execution.Unverified)
+            if (_orders.TryGetValue(member, out var order) && !order.ReceiptUnverified)
+            {
+                // 可能已有新航程。保留旧令供玩家核对，挂起自动执行，避免旧目标覆盖新航程。
+                _orders[member] = order with { NeedsNewOrder = true, ReceiptUnverified = true, Reason = "原版接令状态待核对" };
+                Revision++;
+            }
     }
 
     private static float WrappedX(float dx) => Mathf.Min(Mathf.Abs(dx), Mathf.Abs(CampaignMap.mapWidth - Mathf.Abs(dx)));
+
+    private static bool SameRoutePoint(Vector3 point, Vector3 goal)
+    {
+        const float tolerance = .0001f;
+        return WrappedX(point.x - goal.x) <= tolerance && Mathf.Abs(point.y - goal.y) <= tolerance
+            && Mathf.Abs(point.z - goal.z) <= tolerance;
+    }
 
     private static bool Near(Vector3 point, Vector3 goal)
     {
