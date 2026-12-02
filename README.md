@@ -4,11 +4,11 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ## 下载与安装
 
-[v0.5.0 开发版 ZIP](release/v0.5.0/CampaignFleetManagement-v0.5.0.zip) · [从源码构建](#从源码构建) · [v0.4.0 ZIP](release/v0.4.0/CampaignFleetManagement-v0.4.0.zip) · [v0.3.0 ZIP](release/v0.3.0/CampaignFleetManagement-v0.3.0.zip) · [v0.2.0-alpha.17 ZIP](release/v0.2.0-alpha.17/CampaignFleetManagement-v0.2.0-alpha.17.zip) · [更新日志](CHANGELOG.md)
+[下载 v0.6.0 ZIP](release/v0.6.0/CampaignFleetManagement-v0.6.0.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 解压 ZIP 或从源码构建，将 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。更新时，关闭游戏并替换已有的同名 DLL。
-3. 启动游戏，在 `MelonLoader/Latest.log` 中核对所装版本，例如 `Campaign Fleet Management v0.5.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
+3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.6.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
 适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
@@ -22,7 +22,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ### 大地图常备舰队
 
-可在大地图上调遣整队或所选成员，待令随战役保存，并可设置修后自动归队。单击舰队卡查看成员，再单击所选卡收起名册。双击定位旗舰，拖动卡片可排序。底栏滑条可连续浏览舰队卡，两端的「+」和「未编组」固定。右击舰队卡可在卡片上方重命名、撤销整队命令或解散。将一艘或多艘舰艇拖到「+」可建队，拖到已有舰队卡可调整归属。双击成员行可定位该舰，右击可打开舰艇菜单。[舰队栏操作说明](docs/implemented/fleet-dispatch-plan.md#大地图布局与选择)
+可在大地图上调遣整队或所选成员，待令随战役保存，并可设置修后自动归队。单击舰队卡查看成员，双击定位旗舰或指挥艇，拖动卡片可排序。左端固定舰种筛选，右端固定「＋」和「未编组」，中间的舰队卡可横向滚动。点「＋」打开建队窗口，窗口打开时按钮高亮。将舰艇拖到「＋」可带着已选舰艇建队，拖到已有舰队卡可调整归属。右击舰队卡可重命名、撤销整队命令或解散。双击成员行可定位该舰，右击可打开舰艇菜单。[舰队栏操作说明](docs/implemented/fleet-dispatch-plan.md#大地图布局与选择)
 
 竖式舰队卡显示舰数、总吨位、海上与在港情况和编制占用。选中舰队或勾选未编组舰船后显示命令栏，依次为「移动」「智能归港」「职责」。三项都在左栏预览和确认。可直接切换命令，或用「取消」、Esc、再次点击当前命令退出。点击另一张舰队卡时，命令页跟随舰队切换，原预览清空。[舰队指挥区](docs/implemented/fleet-command-dock.md)
 
@@ -34,7 +34,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 选中整队后可使用「智能归港」。在地图上点中心港，选择公里范围及「集中驻泊」或「均衡港容」。系统按原版航程筛选港口，按有效港容、在港和在途吨位及已确认待令分配舰艇，在建吨位排除在外。放不下的舰艇由中心港接收，预计超载时仍可确认。地图和左侧预览只列有分配的港口。地图标签显示送入舰数、新增吨位、在港吨位和港容上限。点预览中的港口行可在左栏查看逐舰明细。[智能归港规则](docs/implemented/fleet-split-return.md)
 
-舰队卡右键菜单或左侧「管理」可撤销整队命令，清空归队目标和相关待令，并让仍在执行该队命令的舰艇就地停驻。符合原版编队限制时，同一常备舰队中同位、同职责、同航程的特遣舰队可在整队下令或撤令后归并。[舰队调度规则](docs/implemented/fleet-dispatch-plan.md#舰队命令)
+舰队卡右键菜单或左侧「管理」可撤销整队命令，清空归队目标和相关待令，并让仍在执行该队命令的舰艇就地停驻。符合原版编队限制时，同一常备舰队中同位、同职责、同航程的特遣舰队可在整队下令或撤令后归并。出现「接令待核对」时，相关旧待令会随档挂起，可重新下令或清除待令。[舰队调度规则](docs/implemented/fleet-dispatch-plan.md#舰队命令)
 
 ### 大地图在建舰
 
@@ -85,12 +85,12 @@ dotnet build -c Release
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
 | [docs/implemented/](docs/implemented/) | 已实现功能的规则、源码入口和验收记录，包括[智能归港](docs/implemented/fleet-split-return.md)。 |
 | [docs/planned/](docs/planned/) | 后续扩展规划与想法备忘。 |
-| [release/](release/) | 按版本存放安装包。[v0.5.0](release/v0.5.0/) 的 DLL 和使用说明随 ZIP 提供。v0.1.5 另保留独立 DLL 和使用说明。 |
+| [release/](release/) | 按版本存放安装包。[v0.6.0 ZIP](release/v0.6.0/CampaignFleetManagement-v0.6.0.zip) 内含 DLL 与[使用说明](release/v0.6.0/使用说明.txt)。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
-v0.3.0 至 v0.5.0 的开发验证使用本机游戏副本和隔离战役存档。存档来源、运行目录和验证范围见[开发版隔离验证](docs/implemented/fleet-page-performance.md#开发版隔离验证)。
+v0.6.0 的验收记录包括战役实测、托管回归和安装包校验。历史版本的隔离存档及运行记录也可在同页查阅。[v0.6.0 验收记录](docs/implemented/fleet-page-performance.md#v060-界面与派令验证)
 
 [开发方案](docs/implemented/development-draft.md) · [界面绘制与图片素材接入](docs/implemented/ui-rendering.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)
