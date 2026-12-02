@@ -28,7 +28,7 @@ internal sealed partial class FleetPanel
         {
             if (SplitPortVisible == 0) return default;
             float height = SplitTableHeader + SplitPortVisible * SplitPortRowHeight + 6;
-            float width = CommandStrip.width - (_splitDetailView == SplitDetailView.None ? 0 : SplitDetailWidth + 5);
+            float width = CommandStrip.width - SplitDetailWidth - 5;
             return new Rect(CommandStrip.x, CommandStrip.y - height, width, height);
         }
     }
