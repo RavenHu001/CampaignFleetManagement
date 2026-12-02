@@ -12,6 +12,8 @@ internal sealed partial class FleetPanel
     {
         if (point is { } local && !BackBackground(local)) return null;
 
+        // 此处只描述当前最深的一层，交给共享输入入口在松手时执行。
+        // 命令页逐层退掉复核、明细和选点。退出整条命令后，原名册的勾选才参与下一次回退。
         if (CommandOpen)
         {
             if (_splitConfirming) return new(CancelSplitConfirmation, true, _fleet);
@@ -32,6 +34,7 @@ internal sealed partial class FleetPanel
         if (EditingVessel) return new(CloseVesselEditor, true, _editedShip);
         if (_editor == Editor.Create) return new(CloseCreateEditor, true, _fleet);
         if (EditingText || _textWasFocused) return new(EndTextInput, true, _fleet);
+        // 详情属于当前单选的子层。先退详情，再清勾选，最后收起包含该选区的名册。
         if (_details.Bounds.HasValue) return new(_details.Disable, Scope: _fleet);
         if (_checked.Count > 0) return new(ClearVesselSelection, Scope: _fleet);
         return _expanded ? new(DeselectFleet, Scope: _fleet) : null;
@@ -44,6 +47,8 @@ internal sealed partial class FleetPanel
             || _details.Contains(point)
             || _fleetManagement?.Bounds.Contains(point) == true)) return false;
         var hit = HitAt(point);
+        // 详情与管理窗口会登记整块背景作为输入屏障。其子按钮仍由更靠后的命中项覆盖，
+        // TMP 输入框则单独检测，因为它们通过 Unity EventSystem 接收点击。
         return (hit == null || hit.Id is "details-panel" or "fleet-management-panel")
             && !OverInput(_surface?.Name, point) && !OverInput(_surface?.Search, point);
     }

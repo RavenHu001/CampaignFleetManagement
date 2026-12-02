@@ -59,6 +59,8 @@ internal static partial class FleetPanelInput
 
     private static bool AllowClick()
     {
+        // 原版 DetectClick 在右键按下时就可能转发世界坐标。这里先登记归属，
+        // 等 Mod 更新在松手时执行回退，避免同一次点击先向原版派令。
         BeginRightBack();
         var mod = Mod.Instance;
         return !RightBackOwnsPress && mod?.Picker.IsPickingOnMap != true && mod?.Construction?.Picking != true
@@ -167,6 +169,8 @@ internal static partial class FleetPanelInput
     {
         __state = _insidePanelCameraUpdate;
         var mod = Mod.Instance;
+        // 从空白海图开始的拖动即使经过面板也交给镜头。输入焦点仍优先，
+        // 避免用户正在编辑文本时触发镜头的键盘快捷键。
         _insidePanelCameraUpdate = RightBackBlocksCamera || mod?.StandingFleets?.EditingText == true || mod?.Construction?.EditingText == true
             || (!DraggingMapBack && (mod?.StandingFleets?.OwnsPointer == true || mod?.Construction?.OwnsPointer == true));
     }

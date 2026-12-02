@@ -11,6 +11,8 @@ internal sealed partial class FleetPanel
 {
     private readonly StandingFleetController _controller;
     private FleetPanelSurface? _surface;
+    // _expanded 决定名册是否打开。展开时 _fleet == null 表示未编组，
+    // _checked 则记录当前名册的舰艇勾选。三者分别影响显示、归属和部分派令范围。
     private string? _fleet, _focus, _lastClick, _hoverTarget;
     private string? _anchor, _editedShip;
     private CampaignVessels.ScrapReview? _scrapReview;
@@ -258,6 +260,7 @@ internal sealed partial class FleetPanel
 
     private void ClearVesselSelection()
     {
+        // 右键回退先清舰艇层，保留舰队、搜索及筛选。解除舰队选择另走 DeselectFleet。
         _checked.Clear();
         _focus = _anchor = null;
         _lastClick = null;

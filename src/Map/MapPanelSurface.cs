@@ -187,6 +187,8 @@ internal class MapPanelSurface
 
     internal void BeginClip(Rect bounds)
     {
+        // 视口只提供裁切，复用槽会按本次绘制移进或移出它。固定在视口外的按钮和滚动条
+        // 仍挂在画布根节点，面板另外登记与实际可见矩形一致的命中范围。
         if (!_clipRoot)
         {
             _clipRoot = Child(_root, "PanelViewport");
@@ -236,6 +238,7 @@ internal class MapPanelSurface
     internal static Rect Inset(Rect bounds, float margin) =>
         new(bounds.x + margin, bounds.y + margin, bounds.width - 2 * margin, bounds.height - 2 * margin);
 
+    // 有行数限制且实际省略文字时返回 true。调用方可在此时才提供全文悬停提示。
     internal bool Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
         Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false, int maxLines = 0)
     {
@@ -299,6 +302,7 @@ internal class MapPanelSurface
         if (_fittedLabels.TryGetValue(key, out var saved)) return saved;
 
         // 手动测宽，保留原有遮罩。TMP 的 Truncate 在个别战役字体上会丢掉整行。
+        // 按文字元素测量可保留代理对与组合字符。中间行优先在单词之间断开，只有末行补省略号。
         string remaining = label.Replace('\r', ' ').Replace('\n', ' ').Trim();
         var fitted = new List<string>(lines);
         bool truncated = false;

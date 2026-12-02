@@ -12,6 +12,8 @@ internal sealed partial class ConstructionPanel
     internal BackStep? RightBackStep(Vector2? point)
     {
         if (!_visible || !_open || !CanUseMap() || (point is { } local && !BackBackground(local))) return null;
+        // 完工港预览位于选港请求之上。第一次只清除预览港，第二次释放原请求及候选高亮，
+        // 两步都保留舰艇勾选，让用户可以重新选港或接着处理这批舰艇。
         if (HasOrder) return _portId != null ? new(BackToPortCandidates, true, _portId) : new(CancelFromPanel, true);
         if (HasAction) return new(CloseActions, true, _menu?.Id ?? _renameId);
         if (_sortMenuOpen) return new(CloseSortMenu, true);

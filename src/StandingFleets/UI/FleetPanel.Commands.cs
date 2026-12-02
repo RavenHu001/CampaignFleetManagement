@@ -7,6 +7,8 @@ namespace CampaignFleetManagement;
 internal sealed partial class FleetPanel
 {
     private enum FleetCommand { None, Move, SplitReturn, Roles }
+    // 活动页与可执行预览独立。换到空舰队或未编组池时仍保留命令种类，
+    // StartCommand 只在新对象有合法选区时建立选点状态或职责预览。
     private FleetCommand ActiveCommand { get; set; }
     internal bool CommandOpen => ActiveCommand != FleetCommand.None;
 
@@ -15,6 +17,7 @@ internal sealed partial class FleetPanel
 
     private static Rect CommandBody => new(Roster.x + 10, Roster.y + 76, Roster.width - 20, 266);
 
+    // 智能归港始终以整队分配港容。移动和职责则沿用当前舰艇勾选。
     private FleetCommandScope CommandScopeFor(FleetCommand command) => command == FleetCommand.SplitReturn && CurrentFleet is { } fleet
         ? new(fleet.Id, true, fleet.Members.ToArray()) : CommandScope();
 
@@ -38,6 +41,7 @@ internal sealed partial class FleetPanel
         _lastClick = null;
         if (command == FleetCommand.SplitReturn)
         {
+            // 从命令栏重新进入时取默认值。只换舰队时走 SelectCommandFleet，沿用当前设置。
             _splitRange = 500;
             _splitStrategy = SplitReturnStrategy.Concentrate;
         }
@@ -47,6 +51,8 @@ internal sealed partial class FleetPanel
     private void SelectCommandFleet(string? id)
     {
         var command = ActiveCommand;
+        // Select 先关闭旧命令，销毁旧航点、路线和确认状态，再切换到新舰队的选区。
+        // 留下的只有命令种类与智能归港的半径、策略，舰艇和目的地都要重新解析。
         Select(id);
         if (command != FleetCommand.Roles) RefreshRoleSummary();
         StartCommand(command);
@@ -82,6 +88,8 @@ internal sealed partial class FleetPanel
 
     private void ValidateOpenCommand()
     {
+        // 刷新名册可能移走成员，甚至让部分选区退回整队默认值。旧预览只允许用于原选区。
+        // 一个暂时不可用的命令页则可在舰况恢复后，直接为相同舰队建立首个预览。
         if (RoleMenuOpen) ValidateRoleSelection(CommandScope());
         else if (PickingMovement && !new FleetCommandScope(_fleet, _moveWhole, _moveIds!).SameSelection(CommandScopeFor(ActiveCommand)))
         {
@@ -114,6 +122,8 @@ internal sealed partial class FleetPanel
         string message, string confirmLabel, Action? confirm, bool enabled,
         string hint = "右键留白处返回上一级 · 取消退出命令")
     {
+        // 三个命令页都占用名册的位置和同一套标题、范围、正文及底栏坐标。
+        // 子页更换内容时沿用这些锚点，反馈和确认按钮各占固定槽位。
         var ui = _surface!;
         ui.Frame(Roster);
         ui.DrawFleetFilterStrip(Roster, ViewFilter);

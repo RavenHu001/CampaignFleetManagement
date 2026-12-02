@@ -49,6 +49,7 @@ internal sealed partial class FleetPanel
 
     private void ClearMovePreview()
     {
+        // 右键清掉这次目标后继续沿用 _moveIds。只有退出或换队才撤掉整个选点会话。
         _destination = null;
         _marker = null;
         _preview = null;
@@ -154,6 +155,7 @@ internal sealed partial class FleetPanel
     private void ConfirmMovement()
     {
         if (_destination is not { } point || _preview == null) return;
+        // 控制器在确认时重新组批。原版状态变化时先把新清单交回界面供用户再次核对。
         try
         {
             if (_controller.Dispatch(_fleet, _moveIds!, _moveWhole, point, _preview, out var current))

@@ -77,6 +77,7 @@ internal sealed partial class FleetPanel
     {
         if (_rolePreview is not { } shown || _roleReview is not { } action) return;
         if (!ValidateRoleSelection(CommandScope())) return;
+        // 逐组操作确认的是选项页记录的子集。用整队总览的范围替换它会扩大这次写入。
         var scope = shown.Scope;
         try
         {

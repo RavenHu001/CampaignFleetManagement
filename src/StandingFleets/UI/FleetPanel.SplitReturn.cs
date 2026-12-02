@@ -41,6 +41,7 @@ internal sealed partial class FleetPanel
 
     private void CancelSplitConfirmation()
     {
+        // 复核在主线程分帧推进。释放枚举器即可停止待确认的派令，并保留上一次已展示的方案。
         _splitWork?.Dispose();
         _splitWork = null;
         _splitConfirming = false;
@@ -50,6 +51,7 @@ internal sealed partial class FleetPanel
 
     private void ClearSplitPreview()
     {
+        // 清除目标、路线缓存和地图标记后仍可在本页重新选港。命令入口负责设置半径与策略。
         CancelSplitConfirmation();
         ClearMovePreview();
         _splitRoutes = null;
@@ -81,6 +83,7 @@ internal sealed partial class FleetPanel
         _splitWork?.Dispose();
         _splitConfirming = confirm;
         _splitPointer = null;
+        // 确认时保留玩家看过的方案供比较。更换港口或策略后清除旧视图，待新方案就绪再显示。
         if (!confirm)
         {
             _splitPreview = null;
@@ -96,6 +99,8 @@ internal sealed partial class FleetPanel
     private void UpdateSplitPreview()
     {
         if (!_splitPicking) return;
+        // 右键已按下并可能撤回复核时暂停推进，给松手判定留出机会。
+        // 每帧至少推进一次，短步骤最多两次，避免连续寻路占满地图更新。
         if (_splitWork != null && !(_splitConfirming && FleetPanelInput.FleetBackPending))
         {
             try
@@ -110,6 +115,7 @@ internal sealed partial class FleetPanel
                     string center = _destination!.PortId!;
                     bool confirm = _splitConfirming && _splitPreview != null;
                     _splitConfirming = false;
+                    // 分帧重算与已展示方案一致才继续派令。写入前控制器还会复核港容和预留。
                     if (confirm && ready.Count > 0 && ready.StillMatches(_splitPreview!))
                     {
                         if (_controller.DispatchSplitReturn(_fleet!, _moveIds!, center, ready, _splitRoutes!))

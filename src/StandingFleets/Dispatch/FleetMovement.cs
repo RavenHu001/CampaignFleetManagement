@@ -13,6 +13,7 @@ namespace CampaignFleetManagement;
 // 派令预览只保存稳定 ID。确认时用实际舰艇重新组批，分港选点期间另行缓存原版航路。
 internal enum MovementAction { Sail, Redirect, Split, Docked, SameCourse, Wait }
 internal sealed record DepartureBatch(string Origin, MovementAction Action, string[] Members, string? Reason = null, int? Turns = null);
+// 界面按三列显示来源、舰数与结果。派令复核使用批次和拒绝记录，字段文案独立于判定。
 internal sealed record DepartureLine(string Source, int Count, string Result, bool Rejected = false);
 internal sealed record DeparturePreview(List<DepartureBatch> Batches, List<DepartureLine> Lines, Dictionary<string, string> Rejected)
 {

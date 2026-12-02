@@ -13,6 +13,7 @@ internal sealed partial class FleetPanel
 
     private readonly record struct RoleGroupKey(RoleGroupKind Kind, string Id)
     {
+        // 按原版特遣舰队 GUID 或港口 ID 分组。名称可能重复或改名，展开、双击定位和复核均使用分组 ID。
         internal static RoleGroupKey For(FleetRoleTarget target) => target.AtSea && target.Members.Length > 0
             ? new(RoleGroupKind.AtSea, target.Id)
             : target.PortId is { } port ? new(RoleGroupKind.InPort, port) : new(RoleGroupKind.Unknown, "");
@@ -29,6 +30,8 @@ internal sealed partial class FleetPanel
     private const int VisibleRoleOverviewRows = 6;
     private const float RoleOverviewRowHeight = 43;
 
+    // 总览展示所属常备舰队的全部编队与泊地。未编组没有常备舰队，只从勾选产生总览。
+    // 实际写入范围来自 CommandScope，由批量或单组选项各自裁定。
     private FleetCommandScope RoleOverviewScope() => CurrentFleet is { } fleet
         ? new(fleet.Id, true, fleet.Members.ToArray()) : CommandScope();
 
@@ -101,6 +104,8 @@ internal sealed partial class FleetPanel
         var scope = CommandScope();
         if (group != null)
         {
+            // 总览海上行可以展示原版编队的其他成员。逐组操作仍只取当前命令范围与该组的交集，
+            // 原版海上整组约束会在生成预览时另行校验。
             var allowed = group.Targets.SelectMany(target => target.Members).Select(member => member.Id)
                 .ToHashSet(StringComparer.Ordinal);
             var ids = scope.Members.Where(allowed.Contains).ToArray();
@@ -115,6 +120,7 @@ internal sealed partial class FleetPanel
         try
         {
             var preview = _controller.PreviewRoles(scope);
+            // 打开选项前再检查舰艇分组。生成总览后可能发生进出港、拆队或合队。
             if (group != null && !preview.Targets.All(target => RoleGroupKey.For(target) == group.Key))
             {
                 RefreshRoleOverview();

@@ -80,6 +80,8 @@ internal sealed partial class ConstructionPanel
         var fleetFilter = _mod.StandingFleets?.ViewFilter ?? FleetViewFilter.All;
         if (_fleetFilter != fleetFilter)
         {
+            // 在建舰共享舰队带的舰种模式，本面板仍保有自己的搜索、港口和建造状态筛选。
+            // 舰种子条件与新模式互斥时才清除，然后按新的可见行整理勾选。
             _fleetFilter = fleetFilter;
             _typeMenu = false;
             CloseSortMenu();

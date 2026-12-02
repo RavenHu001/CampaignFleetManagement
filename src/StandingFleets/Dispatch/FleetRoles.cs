@@ -10,6 +10,7 @@ namespace CampaignFleetManagement;
 
 internal sealed record FleetCommandScope(string? FleetId, bool WholeFleet, string[] Members)
 {
+    // 选中顺序可以随视图改变。舰队 ID、整队语义和成员集合共同界定一次命令的作用范围。
     internal bool SameSelection(FleetCommandScope other) => FleetId == other.FleetId && WholeFleet == other.WholeFleet
         && Members.Length == other.Members.Length && Members.ToHashSet(StringComparer.Ordinal).SetEquals(other.Members);
 }
@@ -101,6 +102,8 @@ internal sealed record FleetRolePreview(FleetCommandScope Scope, FleetRoleTarget
 
     internal bool SameAction(FleetRolePreview other, FleetRoleAction action)
     {
+        // 一条职责只写入一个位置和舰种组合。复核该组合的编队身份、成员、当前职责与限制，
+        // 让现况变化先返回预览，而其他区的状态变动可以继续沿用这次核对。
         var before = Targets.Where(action.Includes).ToArray();
         var after = other.Targets.Where(action.Includes).ToArray();
         return Scope.SameSelection(other.Scope) && before.Length == after.Length
@@ -130,6 +133,7 @@ internal sealed partial class StandingFleetController
         }
         else if (target.AtSea)
         {
+            // 总览跨帧只保留 ID。定位时寻找仍属于这支原版编队的成员，避免镜头追到已调走的舰艇。
             foreach (var member in target.Members)
             {
                 var vessel = Catalog.Resolve(member.Id);

@@ -37,6 +37,7 @@ internal sealed partial class FleetPanel
     {
         if (ViewFilter == filter) return;
         ViewFilter = filter;
+        // 舰种筛选同时影响舰队卡和未编组汇总。即使控制器版本未变，也要重算两处缓存。
         _typedRevision = _summaryRevision = -1;
         CloseContext();
         CloseFleetManagement();
@@ -50,6 +51,8 @@ internal sealed partial class FleetPanel
         if (CurrentFleet is { } fleet && !filter.Includes(fleet.IsSubmarine)) DeselectFleet();
         else
         {
+            // 和名册自己的搜索、排序不同，舰种模式切换会清理隐藏的勾选及 Shift 锚点。
+            // 先清理再复核命令，避免确认旧的一组舰艇。
             var vessels = _controller.Catalog.Vessels;
             _checked.RemoveAll(id => !MatchesVisibleType(id));
             if (_focus != null && !MatchesVisibleType(_focus)) _focus = null;

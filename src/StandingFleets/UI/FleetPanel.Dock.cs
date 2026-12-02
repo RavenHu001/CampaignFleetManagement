@@ -18,11 +18,14 @@ internal sealed partial class FleetPanel
     private Vector2Int _dockScreen;
     private Rect Dock => new(DockLeft, DockTop, _dockRight - DockLeft, 178);
     private Rect CommandStrip => new(DockLeft, CommandTop, Dock.width, 63);
+    // 未编组名册可在零勾选时浏览。选中舰队或勾选舰艇时才显示上方命令栏。
+    // 绘制与 InsideLayout 共用这个条件，命令栏隐藏时海图也接回原区域的输入。
     private bool CommandStripVisible => _expanded && (_fleet != null || _checked.Count > 0);
     private float DockUiTop => CommandStripVisible ? CommandTop : DockTop;
     private float CardStart => DockLeft + 80;
     private Rect FleetPoolCard => new(_dockRight - CardWidth - 7, CardY, CardWidth, CardHeight);
     private Rect CreateFleetButton => new(FleetPoolCard.x - CardGap - CreateFleetButtonWidth, CardY, CreateFleetButtonWidth, CardHeight);
+    // 只滚动舰队卡这一段。两端筛选、建队和未编组在视口之外，裁切与点击都使用这个边界。
     private Rect CardViewport => new(CardStart, CardY, CreateFleetButton.x - CardGap - CardStart, CardHeight);
     private static float CardContentWidth(int count) => Math.Max(0, count * CardStride - CardGap);
     private float MaximumCardOffset => Math.Max(0, CardContentWidth(VisibleFleets.Count) - CardViewport.width);
@@ -67,6 +70,7 @@ internal sealed partial class FleetPanel
         {
             if (fleets[i].Id != id) continue;
             float start = i * CardStride, end = start + CardWidth;
+            // 使卡片两侧都落入视口，只移动足够露出整张卡的距离。
             _cardOffset = Math.Clamp(_cardOffset, Math.Max(0, end - CardViewport.width), start);
             return;
         }
@@ -74,6 +78,8 @@ internal sealed partial class FleetPanel
 
     private void RefreshSummaries()
     {
+        // 常备舰队统计按完整编制。只有未编组池按当前舰种筛选后汇总，
+        // 且须从池中排除所有已编组舰艇，包括卡片当前不可见的舰队成员。
         int revision = _controller.Revision;
         if (_summaryRevision == revision) return;
         _fleetSummaries.Clear();
@@ -103,6 +109,7 @@ internal sealed partial class FleetPanel
             count++;
             if (ship == null)
             {
+                // GUID 仍计入编制舰数。失去舰况快照时，吨位和编制占用用未知值，避免显示偏低的合计。
                 tons = crew = null;
                 continue;
             }
@@ -151,6 +158,7 @@ internal sealed partial class FleetPanel
 
     private FleetCapacity? CapacityOf(FleetSummary summary, bool? submarine)
     {
+        // 水面编制按满编舰员数计算，潜艇按艘数。混编或上限未知时不给出占用比例。
         if (submarine == null) return null;
         double? used = submarine.Value ? summary.Count : summary.Crew;
         double limit = submarine.Value ? _controller.Catalog.SubLimit : _controller.Catalog.SurfaceLimit;
@@ -196,6 +204,7 @@ internal sealed partial class FleetPanel
             float left = Math.Max(x, viewport.xMin), right = Math.Min(x + CardWidth, viewport.xMax);
             if (left >= right) continue;
             var fleet = fleets[i];
+            // 卡片仍用完整矩形排版，命中只登记露出的部分，避免边缘文字重排或点到遮住的卡。
             DrawCard(new Rect(x, CardY, CardWidth, CardHeight), new Rect(left, CardY, right - left, CardHeight),
                 fleet, SummaryFor(fleet));
         }
@@ -320,6 +329,7 @@ internal sealed partial class FleetPanel
 
         var ui = _surface!;
         const float labelWidth = 54;
+        // 坐标保留独立宽度，地名过长时仅截断地名一列。
         float coordinatesWidth = Math.Min(132, box.width * .46f);
         bool atSea = point.PortId == null;
         string name = atSea ? ReturnTargetSea(point) : DestinationName(point);
@@ -338,6 +348,7 @@ internal sealed partial class FleetPanel
     {
         var map = CampaignMap.Instance;
         if (!map) return "海上";
+        // 组合键包含当前海图实例。重载战役时，同一坐标也需从新海图取地名。
         if (_returnTargetMap == map && _namedReturnTarget == point) return _returnTargetSea!;
         var areas = CampaignMap.AreasDb?.Areas;
         if (areas is not { Count: > 0 }) return "海上";

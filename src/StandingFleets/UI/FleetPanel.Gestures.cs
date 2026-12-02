@@ -203,6 +203,8 @@ internal sealed partial class FleetPanel
         string? before = _insertionSlot < fleets.Count ? fleets[_insertionSlot].Id : null;
         if (before == null && ViewFilter != FleetViewFilter.All)
         {
+            // 筛选后的末尾落点定位到全表中最后一张可见卡的后面。用其后继作锚点，
+            // Reorder 便可沿用全舰队名册的排序语义，隐藏卡片保持相对次序。
             string lastVisible = fleets[^1].Id;
             before = _controller.Fleets.SkipWhile(fleet => fleet.Id != lastVisible).Skip(1).FirstOrDefault()?.Id;
         }

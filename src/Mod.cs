@@ -165,6 +165,8 @@ public sealed class Mod : MelonMod
 
     public override void OnUpdate()
     {
+        // 两个名册和智能归港的分帧复核都在下方更新。先确定右键归属、应用回退，
+        // 避免面板各自消费同一次点击，也避免待取消的确认在这个松手帧发出。
         FleetPanelInput.UpdateRightBack();
         if (Construction != null && UnityEngine.Time.unscaledTime >= _nextConstructionRetry)
         {
