@@ -179,3 +179,23 @@ v0.3.0 的自动实机验证使用本机隔离战役。起始样本为 `.local-t
 | --- | --- |
 | [v0.4.0 开发包](../../release/v0.4.0/CampaignFleetManagement-v0.4.0.zip) | `CDAF3EC85F082148F8E742EECF3A8BC107321E787C2A82597E6C261EE8946B3D` |
 | 包内 `CampaignFleetManagement.dll` | `71C3DD0DD23023F2B6694B627CA68F4B8C467459DE62B3C6830B7E8B495AB917` |
+
+#### v0.5.0 智能归港与调度验证
+
+沿用同一 UAD、MelonLoader、SMS 和 TAF 环境。归港测试使用既有隔离战役及用于复现问题的战役副本。打包验证从 `.local-tests/split-return-analysis/native-run-200135/` 复制 `save_0.bin`、配套舰队文件与设置到新的运行目录。副本中的探针将战役与设计读写指向该目录。运行前后核对正式存档、设置和已安装的 Mod DLL，SHA-256 均一致。
+
+| 验证范围 | 本机证据 |
+| --- | --- |
+| 原版公里换算、中心港及分港派令 | `.local-tests/split-return-analysis/native-run-174058/melon.log` 第 285–305 行。利沃诺至拉斯佩齐亚的原版航程为 89.832 公里，验证仅中心港以及向两港实际派令。 |
+| 港容与分配 | `.local-tests/split-return-analysis/allocation/Allocation.csproj` 回归通过，覆盖两种策略、中心港兜底、在途计量与改港。 |
+| 在港舰出发点 | `.local-tests/split-return-analysis/native-run-184552/melon.log` 第 284–298 行。复现在港舰保留旧航行标记，验证可单独移动、整队移动和智能归港，并由原版实际派发。 |
+| 港口预览 | `.local-tests/split-return-analysis/native-run-190517/melon.log` 第 284–285 行及同目录截图，覆盖只显示有分配的港口、三列概况和右侧港口明细。随后固定左侧概况宽度，经玩家复测通过。 |
+| 撤销命令 | `.local-tests/split-return-analysis/native-run-194438/melon.log` 第 284–300 行。核对赴港与赴海面航程停止、清除相关待令、保留混编队内的其他成员，以及战斗占用解除后重试。 |
+| v0.5.0 包内 DLL 实机验证 | `.local-tests/split-return-analysis/native-run-202510/melon.log` 第 60 行记录版本，第 79 行记录隔离运行目录，第 284–302 行记录整队派令后同位编队由四支归为一支、保留不同职责或位置的编队，以及不同目的港分别派令和撤令后归并。 |
+
+Release 构建为零警告、零错误。ZIP 完整性检查通过。包内 DLL 与构建产物、隔离游戏副本加载的 DLL 逐字节一致，中文使用说明的文件名与版本号也已核对。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.5.0 开发包](../../release/v0.5.0/CampaignFleetManagement-v0.5.0.zip) | `0588A46609AC38D4E7E7AAAF9A0BDD709C1E2CFE4E2E527CAA4D18B2230947A7` |
+| 包内 `CampaignFleetManagement.dll` | `15A56A866D6A915CF5B36B975A9312188A56873C6AEA379A31445DD241111F2F` |
