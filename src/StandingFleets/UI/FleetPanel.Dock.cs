@@ -18,6 +18,8 @@ internal sealed partial class FleetPanel
     private Vector2Int _dockScreen;
     private Rect Dock => new(DockLeft, DockTop, _dockRight - DockLeft, 178);
     private Rect CommandStrip => new(DockLeft, CommandTop, Dock.width, 63);
+    private bool CommandStripVisible => _expanded && (_fleet != null || _checked.Count > 0);
+    private float DockUiTop => CommandStripVisible ? CommandTop : DockTop;
     private float CardStart => DockLeft + 80;
     private Rect FleetPoolCard => new(_dockRight - CardWidth - 7, CardY, CardWidth, CardHeight);
     private Rect CreateFleetButton => new(FleetPoolCard.x - CardGap - CreateFleetButtonWidth, CardY, CreateFleetButtonWidth, CardHeight);
@@ -276,6 +278,7 @@ internal sealed partial class FleetPanel
 
     private void DrawCommandConsole(StandingFleet? fleet)
     {
+        if (!CommandStripVisible) return;
         var ui = _surface!;
         ui.Frame(CommandStrip);
         bool ready = HasMoveCommand;
@@ -284,7 +287,7 @@ internal sealed partial class FleetPanel
         int memberCount = whole ? fleet!.Members.Count : _checked.Count;
         string scope = _editor == Editor.Create ? $"建队 · 已选 {memberCount} 艘"
             : memberCount > 0 ? $"{(whole ? "整队" : "所选")} {memberCount} 艘"
-            : _expanded && fleet == null ? "勾选舰艇" : fleet == null ? "选择舰队" : "暂无成员";
+            : "暂无成员";
         if (ready) RefreshRoleSummary();
         var command = ActiveCommand;
         DrawCommandButton(OrderButton(0), "移动", scope, () => ToggleCommand(FleetCommand.Move), ready, command == FleetCommand.Move);
@@ -392,7 +395,7 @@ internal sealed partial class FleetPanel
         float width = Math.Clamp(tip.Text.Length * 16 + 12, 108, 500);
         int lines = tip.Text.Split('\n').Sum(line => Math.Max(1, Mathf.CeilToInt(line.Length * 16 / (width - 12))));
         float height = Math.Clamp(lines * 22 + 8, 32, Height - 16);
-        float bottom = tip.Anchor.y >= DockTop ? CommandTop : tip.Anchor.y;
+        float bottom = tip.Anchor.y >= DockTop ? DockUiTop : tip.Anchor.y;
         var bounds = new Rect(Math.Clamp(tip.Anchor.x, 8, Width - width - 8),
             Math.Max(8, bottom - height - 4), width, height);
         var ui = _surface!;

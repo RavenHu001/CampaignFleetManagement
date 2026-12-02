@@ -48,7 +48,7 @@ internal sealed partial class FleetPanel
     private FleetVessel? DetailVessel() => _checked.Count == 1
         && _controller.Catalog.Vessels.TryGetValue(_checked[0], out var row) && MatchesVessel(row) ? row : null;
 
-    private bool InsideLayout(Vector2 p) => Dock.Contains(p) || CommandStrip.Contains(p)
+    private bool InsideLayout(Vector2 p) => Dock.Contains(p) || CommandStripVisible && CommandStrip.Contains(p)
         || (CommandOpen || _expanded) && Roster.Contains(p)
         || (_expanded && _editor == Editor.Create && Creation.Contains(p));
 
