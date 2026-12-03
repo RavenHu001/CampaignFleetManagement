@@ -4,11 +4,11 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ## 下载与安装
 
-[下载 v0.8.0 ZIP](release/v0.8.0/CampaignFleetManagement-v0.8.0.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
+[下载 v0.8.1 ZIP](release/v0.8.1/CampaignFleetManagement-v0.8.1.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 解压 ZIP 或从源码构建，将 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。更新时，关闭游戏并替换已有的同名 DLL。
-3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.8.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
+3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.8.1`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
 适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
@@ -38,7 +38,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ### 大地图在建舰
 
-战役大地图右侧国家概览下方的「在建舰」会向左打开名册。名册列出本国自用在建水面舰和潜艇的建造进度、暂停状态与完工港。表头以 `2 BC, 8 CA, 15 CL` 的格式汇总当前舰队栏模式下的在建舰，搜索和名册筛选时保留这一汇总。可按舰种、建造状态筛选，也可从「港口」菜单直接选择「全部」「已分配」「未分配」或某个完工港。搜索框支持舰名、舰级、舰种和港名，「排序 → 完工港」可按港名升降序。切换港口筛选会清除被筛掉的勾选。为其他国家承建的外贸舰从该名册排除。
+战役大地图右侧国家概览下方的「在建舰」会向左打开名册。名册列出本国自用在建水面舰和潜艇的建造进度、暂停状态与完工港。每条首行显示舰级或艇型，次行显示舰名。缺少舰级时以舰名为标题，舰级与舰名相同时只显示一次。表头以 `2 BC, 8 CA, 15 CL` 的格式汇总当前舰队栏模式下的在建舰，搜索和名册筛选时保留这一汇总。可按舰种、建造状态筛选，也可从「港口」菜单直接选择「全部」「已分配」「未分配」或某个完工港。搜索框支持舰级、舰名、舰种和港名，「排序 → 完工港」可按港名升降序。切换港口筛选会清除被筛掉的勾选。为其他国家承建的外贸舰从该名册排除。
 
 选中一艘或多艘同类舰艇，点「分配完工港」，再点高亮港旗预览并确认。Ctrl 增减单艘，Shift 按显示顺序选择连续区间。Esc 取消选港并保留选区。完工港随原版战役存档保存。
 
@@ -86,12 +86,12 @@ dotnet build -c Release
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
 | [docs/implemented/](docs/implemented/) | 已实现功能的规则、源码入口和验收记录，包括[智能归港](docs/implemented/fleet-split-return.md)。 |
 | [docs/planned/](docs/planned/) | 后续扩展规划与想法备忘。 |
-| [release/](release/) | 按版本存放安装包。[v0.8.0 ZIP](release/v0.8.0/CampaignFleetManagement-v0.8.0.zip) 内含 DLL 与[使用说明](release/v0.8.0/使用说明.txt)。 |
+| [release/](release/) | 按版本存放安装包。[v0.8.1 ZIP](release/v0.8.1/CampaignFleetManagement-v0.8.1.zip) 内含 DLL 与[使用说明](release/v0.8.1/使用说明.txt)。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
-智能归港去重、舰种统计的玩家复测和包体校验见 v0.8.0 验收节。[v0.8.0 验收记录](docs/implemented/fleet-page-performance.md#v080-归港吨位去重与舰种统计验证)
+在建舰显示顺序的玩家复测和包体校验见 v0.8.1 验收节。[v0.8.1 验收记录](docs/implemented/fleet-page-performance.md#v081-在建舰名册显示验证)
 
 [开发方案](docs/implemented/development-draft.md) · [界面绘制与图片素材接入](docs/implemented/ui-rendering.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)

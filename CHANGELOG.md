@@ -1,5 +1,11 @@
 # 更新日志
 
+## v0.8.1（2026-12-03）
+
+- 在建舰名册与现役名册统一，首行显示舰级或艇型，次行显示舰名。缺少舰级时以舰名为标题，舰级与舰名相同时只显示一次。
+
+[v0.8.1 ZIP](release/v0.8.1/CampaignFleetManagement-v0.8.1.zip) · [验收记录](docs/implemented/fleet-page-performance.md#v081-在建舰名册显示验证)
+
 ## v0.8.0（2026-12-03）
 
 - 智能归港按舰艇 GUID 去重。留泊、沿用航程或保留同港待令时，新增吨位为零。改港方案会在预计占用中扣除被替换的旧航程和预留，港容沿用原版吨位口径。[智能归港计量](docs/implemented/fleet-split-return.md#原版港容与预计占用)

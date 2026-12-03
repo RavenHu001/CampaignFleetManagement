@@ -99,7 +99,7 @@ internal sealed partial class ConstructionPanel
             CloseActions();
             _renameInput = null;
             _surface = new MapPanelSurface("CFM_ConstructionPanel", 161,
-                Text("舰名 / 舰级 / 舰种 / 完工港", "Name / class / type / port"));
+                Text("舰级 / 舰名 / 舰种 / 完工港", "Class / name / type / port"));
             _surface.Search.text = _search;
             _dirty = true;
         }

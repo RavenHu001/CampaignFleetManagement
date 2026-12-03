@@ -161,8 +161,9 @@ internal sealed partial class ConstructionPanel
             ui.Draw(bounds, fill);
             if (checkedRow)
                 ui.Draw(new Rect(x, bounds.y, 3, bounds.height), Accent, raycast: false);
-            ui.Draw(new Rect(x + 7, bounds.y + 2, bounds.width - 72, 22), fill,
-                string.IsNullOrEmpty(row.Name) ? "—" : row.Name, 16, bold: true);
+            string? name = RosterSort.KnownText(row.Name);
+            string title = RosterSort.KnownText(row.Design) ?? name ?? "—";
+            ui.Draw(new Rect(x + 7, bounds.y + 2, bounds.width - 72, 22), fill, title, 16, bold: true);
             ui.Draw(new Rect(bounds.xMax - 56, bounds.y + 2, 53, 22), fill,
                 string.IsNullOrEmpty(row.Type) ? "—" : row.Type, 14, true, ink: Muted);
             float half = (bounds.width - 12) * .5f;
@@ -171,7 +172,8 @@ internal sealed partial class ConstructionPanel
                 : row.Months is { } months ? Text($"约 {months} 个月", $"~{months} mo") : "";
             string status = timing.Length == 0 ? progress : $"{progress} · {timing}";
             string port = row.PortName ?? (row.CanAssign ? Text("未分配", "Unassigned") : "—");
-            ui.Draw(new Rect(x + 7, bounds.y + 24, half, 17), fill, string.IsNullOrEmpty(row.Design) ? "—" : row.Design, 13, ink: Muted);
+            if (name != null && !title.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ui.Draw(new Rect(x + 7, bounds.y + 24, half, 17), fill, name, 14, ink: Ink);
             ui.Draw(new Rect(x + 7, bounds.y + 41, half, 18), fill, status, 13, ink: row.Paused ? Muted : Ink);
             var portBounds = new Rect(x + 9 + half, bounds.y + 24, half - 2, 17);
             ui.Draw(portBounds, fill,

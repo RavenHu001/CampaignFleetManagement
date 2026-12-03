@@ -265,3 +265,14 @@ Release 构建为零警告、零错误。ZIP 完整性检查通过。包内 DLL 
 | --- | --- |
 | [v0.8.0 安装包](../../release/v0.8.0/CampaignFleetManagement-v0.8.0.zip) | `9CB0252C1FCA73BAD143E55C7F3456ECE6CF378D4B0B88C912088C752FF799AA` |
 | 包内 `CampaignFleetManagement.dll` | `A7ED5EE7B5FADAD5D302BC57DC07A6C1398B0C5CDDEFC9F45ACD3D35D1F3CFD1` |
+
+#### v0.8.1 在建舰名册显示验证
+
+玩家使用同步到游戏目录的开发 DLL 复测在建舰名册，确认舰级或艇型在首行、舰名在次行的显示方式。
+
+Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.8.1.0`，MelonLoader 版本为 `0.8.1`。发布 DLL 的方法定义与方法体均与实测开发 DLL 一致。ZIP 的 CRC 校验通过。包内 DLL 和使用说明分别与构建产物及仓库文件逐字节一致。[使用说明](../../release/v0.8.1/使用说明.txt)
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.8.1 安装包](../../release/v0.8.1/CampaignFleetManagement-v0.8.1.zip) | `7B3F81428A00A50E278FEC489F2AB71851F795D35050CD2AD1CD88F135264A3F` |
+| 包内 `CampaignFleetManagement.dll` | `FAA36D41710A2DC9E3F0CB9B93F2C2368E20662E6BDEC7E17367EB8BD609E43F` |
