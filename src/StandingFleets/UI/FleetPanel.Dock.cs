@@ -34,10 +34,10 @@ internal sealed partial class FleetPanel
         CommandTop + 5, CommandButtonWidth, 53);
     private Rect RepairReturnButton => new(_dockRight - 132, CommandTop + 5, 126, 53);
 
-    private sealed record FleetSummary(int Count, double? Tons, double? Crew, int AtSea, int InPort, int Repairing);
+    private sealed record FleetSummary(int Count, double? Tons, double? Crew, int AtSea, int InPort, int Repairing, string Composition);
     private int _summaryRevision = -1;
     private readonly Dictionary<string, FleetSummary> _fleetSummaries = new(StringComparer.Ordinal);
-    private FleetSummary _unassignedSummary = new(0, 0, 0, 0, 0, 0);
+    private FleetSummary _unassignedSummary = new(0, 0, 0, 0, 0, 0, "");
     private sealed record Tooltip(Rect Anchor, string Text);
     private readonly List<Tooltip> _tooltips = new();
     private Tooltip? _shownTooltip;
@@ -104,9 +104,11 @@ internal sealed partial class FleetPanel
     {
         int count = 0, atSea = 0, inPort = 0, repairing = 0;
         double? tons = 0, crew = 0;
+        var types = new CampaignVessels.TypeCounts();
         foreach (var ship in ships)
         {
             count++;
+            types.Add(ship?.Type);
             if (ship == null)
             {
                 // GUID 仍计入编制舰数。失去舰况快照时，吨位和编制占用用未知值，避免显示偏低的合计。
@@ -120,7 +122,7 @@ internal sealed partial class FleetPanel
             if (ship.InPort) inPort++;
             if (ship.SortData.Status == VesselEntity.Status.Repairing) repairing++;
         }
-        return new(count, tons, crew, atSea, inPort, repairing);
+        return new(count, tons, crew, atSea, inPort, repairing, types.Format());
     }
 
     private static string Tonnage(FleetSummary summary, bool compact = false) => summary.Tons switch
@@ -133,9 +135,12 @@ internal sealed partial class FleetPanel
     private void DrawSummary(Rect box, FleetSummary summary, bool? submarine, bool creating = false, bool mixed = false)
     {
         var ui = _surface!;
-        var count = new Rect(box.x, box.y, box.width * .40f, 20);
+        var count = new Rect(box.x, box.y, creating ? box.width * .40f : box.width - 152, 20);
         var weight = new Rect(count.xMax, box.y, box.xMax - count.xMax, 20);
-        ui.Draw(count, Cell, $"{(creating ? "已选" : "舰艇")} {summary.Count} 艘", 14, bold: true);
+        string countLabel = $"{(creating ? "已选" : "舰艇")} {summary.Count} 艘";
+        if (!creating && summary.Composition.Length > 0) countLabel += $" · {summary.Composition}";
+        if (ui.Draw(count, Cell, countLabel, 14, bold: true, maxLines: 1))
+            AddTooltip(count, countLabel);
         ui.Draw(weight, Cell, summary.Tons == null ? "总吨位 待核对" : $"总吨位 {Tonnage(summary)}", 14);
 
         var state = new Rect(box.x, box.y + 20, box.width, 18);
@@ -248,7 +253,14 @@ internal sealed partial class FleetPanel
             ui.Draw(new Rect(box.x + 1, box.y + 1, box.width - 2, 3), edge, raycast: false);
         var kind = fleet == null ? ViewFilter == FleetViewFilter.All ? "◇ 舰艇池" : $"◇ {ViewFilter.Label()}"
             : fleet.IsSubmarine ? "◆ 潜艇" : "▲ 水面舰";
-        ui.Draw(new Rect(box.x + 4, box.y + 7, box.width - 8, 19), fill, kind, 13, ink: Muted);
+        var kindBounds = new Rect(box.x + 4, box.y + 7, box.width - 8, 19);
+        if (summary.Repairing > 0)
+        {
+            kindBounds.width -= 37;
+            ui.Draw(new Rect(kindBounds.xMax, kindBounds.y, 37, kindBounds.height), fill, $"修 {summary.Repairing}",
+                11, ink: Officer, right: true);
+        }
+        ui.Draw(kindBounds, fill, kind, 13, ink: Muted);
         ui.Draw(new Rect(box.x + 4, box.y + 27, box.width - 8, 41), fill, title, 16, bold: true, maxLines: 2);
         ui.Draw(new Rect(box.x + 4, box.y + 70, box.width - 8, 30), fill, $"{summary.Count} 艘", 23, bold: true);
         ui.Draw(new Rect(box.x + 4, box.y + 100, box.width - 8, 18), fill, Tonnage(summary, compact: true), 14, ink: Accent);
@@ -266,8 +278,7 @@ internal sealed partial class FleetPanel
                     AddTooltip(area, CapacityLabel(capacity) + (capacity.Used > capacity.Limit ? " · 超额" : ""));
             }
         }
-        if (summary.Repairing > 0)
-            ui.Draw(new Rect(box.x + 4, box.y + 137, box.width - 8, 13), fill, $"维修中 {summary.Repairing} 艘", 12, ink: Officer);
+        ui.Draw(new Rect(box.x + 4, box.y + 137, box.width - 8, 13), fill, summary.Composition, 11, raycast: false, ink: Muted, maxLines: 1);
         if (!CommandOpen || !selected)
             _hits.Add(new Hit(hit, Area.Card, id, CommandOpen ? () => SelectCommandFleet(id) : null));
     }

@@ -24,7 +24,7 @@ internal sealed partial class ConstructionPanel
     private (IntPtr Campaign, IntPtr Player, long Turn) _context;
     private ConstructionPorts.Assignment? _order;
     private string? _portId, _anchor, _focus;
-    private string _portName = "", _status = "", _search = "", _type = "";
+    private string _portName = "", _status = "", _search = "", _type = "", _composition = "";
     private FleetViewFilter _fleetFilter;
     private int _fleetFilterCount;
     private bool _open, _visible, _dirty, _typeMenu, _wasEditing;
@@ -158,9 +158,17 @@ internal sealed partial class ConstructionPanel
     private void ApplyFilters(bool resetScroll = true)
     {
         var query = _search.Trim();
-        _fleetFilterCount = _rows.Count(row => _fleetFilter.Includes(row.Submarine));
-        var filtered = _rows.Where(row => _fleetFilter.Includes(row.Submarine)
-            && (_type.Length == 0 || (_type == "*" ? !row.Submarine
+        var inMode = _rows.Where(row => _fleetFilter.Includes(row.Submarine));
+        // 编成和页脚总数使用同一份名册范围，面板内的筛选只缩小可选行。
+        var types = new CampaignVessels.TypeCounts();
+        _fleetFilterCount = 0;
+        foreach (var row in inMode)
+        {
+            _fleetFilterCount++;
+            types.Add(row.Type);
+        }
+        _composition = types.Format(Text("未知", "Unknown"));
+        var filtered = inMode.Where(row => (_type.Length == 0 || (_type == "*" ? !row.Submarine
                 : row.Type.Equals(_type, StringComparison.OrdinalIgnoreCase)))
             && _portMenu.Matches(row.PortId != null, row.PortId)
             && (_buildFilter == 0 || (_buildFilter == 2) == row.Paused)
@@ -391,6 +399,6 @@ internal sealed partial class ConstructionPanel
         _fleetFilterCount = 0;
         _selected.Clear();
         _focus = _anchor = null;
-        _type = _search = _status = "";
+        _type = _search = _status = _composition = "";
     }
 }

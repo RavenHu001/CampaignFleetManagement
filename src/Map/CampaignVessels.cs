@@ -8,6 +8,29 @@ namespace CampaignFleetManagement;
 
 internal static class CampaignVessels
 {
+    internal sealed class TypeCounts
+    {
+        private readonly SortedDictionary<string, int> _counts = new(StringComparer.OrdinalIgnoreCase);
+        private int _unknown;
+
+        internal void Add(string? type)
+        {
+            if (string.IsNullOrWhiteSpace(type) || type == "—")
+            {
+                _unknown++;
+                return;
+            }
+            _counts[type] = _counts.GetValueOrDefault(type) + 1;
+        }
+
+        internal string Format(string unknownLabel = "未知")
+        {
+            var groups = _counts.Select(group => $"{group.Value} {group.Key}");
+            if (_unknown > 0) groups = groups.Append($"{_unknown} {unknownLabel}");
+            return string.Join(", ", groups);
+        }
+    }
+
     internal sealed record ScrapReview(string[] Ids, string[] Names)
     {
         internal bool Matches(IReadOnlyList<VesselEntity> vessels) =>

@@ -13,8 +13,8 @@ internal sealed partial class FleetPanel
     private static readonly Rect Creation = new(Roster.xMax + 6, Roster.y, 317, Roster.height);
     private static Rect ManageButton => new(Roster.xMax - 75, 338, 69, 31);
     private static Rect PortFilterButton => new(Roster.xMax - 84, 417, 78, 28);
-    private static Rect TypeFilterButton => new(PortFilterButton.x - 79, 417, 74, 28);
-    private static Rect SearchField => new(Roster.x + 5, 417, TypeFilterButton.x - Roster.x - 10, 28);
+    private static Rect TypeFilterButton => new(PortFilterButton.x - 79, PortFilterButton.y, 74, 28);
+    private static Rect SearchField => new(Roster.x + 5, PortFilterButton.y, TypeFilterButton.x - Roster.x - 10, 28);
     private static Rect CreationNameField => new(Creation.x + 8, 375, Creation.width - 16, 35);
     private const int VisibleRows = 4;
     private const float RowPitch = 62;

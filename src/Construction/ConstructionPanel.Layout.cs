@@ -87,15 +87,17 @@ internal sealed partial class ConstructionPanel
         ui.Frame(_panel);
         ui.DrawFleetFilterStrip(_panel, _fleetFilter);
         float x = _panel.x + 10, y = _panel.y, w = _panel.width - 20;
-        var sortButton = new Rect(x + w - 161, y + 6, 120, 29);
+        var sortButton = new Rect(x + w - 120, y + 39, 120, 29);
+        var closeButton = new Rect(x + w - 35, y + 6, 35, 29);
         string title = _fleetFilter switch
         {
             FleetViewFilter.Surface => Text("在建舰 · 水面", "Construction · Surface"),
             FleetViewFilter.Submarine => Text("在建舰 · 潜艇", "Construction · Subs"),
-            _ => Text("在建舰", "Ships under construction")
+            _ => Text("在建舰", "Construction")
         };
-        ui.Draw(new Rect(x, y + 5, sortButton.x - x - 6, 32), Panel, title, 19, bold: true, maxLines: 1);
-        Button("close", new Rect(x + w - 35, y + 6, 35, 29), "×", Toggle);
+        if (_scrap == null && _composition.Length > 0) title += $" · {_composition}";
+        ui.Draw(new Rect(x, y + 5, closeButton.x - x - 6, 32), Panel, title, 19, bold: true, maxLines: 1);
+        Button("close", closeButton, "×", Toggle);
         if (_scrap != null)
         {
             ui.Search.gameObject.SetActive(false);
@@ -130,7 +132,7 @@ internal sealed partial class ConstructionPanel
         if (_typeMenu) DrawTypes(typeBounds);
         DrawVesselMenu();
         ui.Search.interactable = !HasOrder && !HasAction && !_sortMenuOpen && !_portMenu.Open;
-        ui.Input(ui.Search, new Rect(x, y + 39, w, 29));
+        ui.Input(ui.Search, new Rect(x, sortButton.y, sortButton.x - x - 6, sortButton.height));
         DrawSortMenu(sortButton);
         DrawPortOptions(portBounds);
         DrawRenameOverlay();

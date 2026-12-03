@@ -249,3 +249,19 @@ Release 构建为零警告、零错误。ZIP 完整性检查通过。包内 DLL 
 | --- | --- |
 | [v0.7.0 安装包](../../release/v0.7.0/CampaignFleetManagement-v0.7.0.zip) | `AB51DA675BD55EFE9346D72980193D18C6E7671A85DEF81BD0C6A66284322D12` |
 | 包内 `CampaignFleetManagement.dll` | `CD9BED45C0E4D1B09848E58A6B9DCE8E9471139C35F3D21B8C71C41633C3D2E9` |
+
+#### v0.8.0 归港吨位去重与舰种统计验证
+
+玩家在战役中复测了同步至游戏目录的开发 DLL，确认智能归港吨位去重、舰队卡与左侧名册编成、右侧在建舰舰种数量显示正常。发布构建以该开发 DLL 作为方法体比对基线。
+
+| 验证范围 | 结果 |
+| --- | --- |
+| 智能归港 | 托管专项检查覆盖同一目的港已有占用、改港替换旧待令、待执行时保留原有在途占用、未能改派、其他舰队占用和港容减少后的补发。 [归港计量](fleet-split-return.md#原版港容与预计占用) |
+| 舰种统计 | 核对数字在前的编成格式、未知舰种、空名册和当前水面或潜艇模式，以及名册内筛选时维持对应范围的汇总。 [舰队汇总](fleet-command-dock.md#舰数吨位和编制容量) |
+| 发布构建 | Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.8.0.0`，MelonLoader 版本为 `0.8.0`。2,668 个方法定义和方法体与玩家实测的开发 DLL 一致。 |
+| 安装包 | ZIP 根目录包含 `CampaignFleetManagement.dll` 与 `使用说明.txt`。CRC 校验通过，两个条目与 Release 构建和[仓库内说明](../../release/v0.8.0/使用说明.txt)逐字节一致。 |
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.8.0 安装包](../../release/v0.8.0/CampaignFleetManagement-v0.8.0.zip) | `9CB0252C1FCA73BAD143E55C7F3456ECE6CF378D4B0B88C912088C752FF799AA` |
+| 包内 `CampaignFleetManagement.dll` | `A7ED5EE7B5FADAD5D302BC57DC07A6C1398B0C5CDDEFC9F45ACD3D35D1F3CFD1` |

@@ -9,10 +9,13 @@ using TaskForce = Il2Cpp.CampaignController.TaskForce;
 namespace CampaignFleetManagement;
 
 internal sealed record SplitReturnPort(FleetDestination Destination, SplitReturnAllocation.Port Load,
-    DeparturePreview Departure, double AssignedTonnage, double Added, int Overflow)
+    DeparturePreview Departure, double AssignedTonnage, double Added, int Overflow,
+    double Redirected = 0, double ReplacedReservations = 0)
 {
-    internal double ExpectedOccupancy => Load.Occupied + Added;
-    internal double Balance => Load.Capacity - Load.Occupied - Added;
+    internal double RemainingInbound => Load.Inbound - Redirected;
+    internal double RemainingReserved => Load.Reserved - ReplacedReservations;
+    internal double ExpectedOccupancy => Load.Docked + RemainingInbound + RemainingReserved + Added;
+    internal double Balance => Load.Capacity - ExpectedOccupancy;
     internal int Arriving => Departure.Batches.Where(batch => batch.Action != MovementAction.Docked)
         .Sum(batch => batch.Members.Length);
 }
@@ -24,7 +27,8 @@ internal sealed record SplitReturnPreview(IReadOnlyList<SplitReturnPort> Ports, 
     internal bool StillMatches(SplitReturnPreview shown) => Ports.Count == shown.Ports.Count
         && Ports.Zip(shown.Ports).All(pair => pair.First.Destination == pair.Second.Destination
             && pair.First.Load == pair.Second.Load && pair.First.AssignedTonnage == pair.Second.AssignedTonnage
-            && pair.First.Added == pair.Second.Added
+            && pair.First.Added == pair.Second.Added && pair.First.Redirected == pair.Second.Redirected
+            && pair.First.ReplacedReservations == pair.Second.ReplacedReservations
             && pair.First.Overflow == pair.Second.Overflow && pair.First.Departure.SameDepartures(pair.Second.Departure)
             && pair.First.Departure.Batches.Select(b => b.Turns).SequenceEqual(pair.Second.Departure.Batches.Select(b => b.Turns)))
         && Rejected.Count == shown.Rejected.Count
@@ -138,11 +142,34 @@ internal sealed partial class StandingFleetController
 
     private sealed class SplitPortOccupancy
     {
-        internal readonly HashSet<string> Counted = new(StringComparer.Ordinal);
+        internal readonly HashSet<string> DockedVessels = new(StringComparer.Ordinal);
+        internal readonly Dictionary<string, double> Arrivals = new(StringComparer.Ordinal);
         internal readonly Dictionary<string, double> Reservations = new(StringComparer.Ordinal);
         internal double Docked, Inbound;
         internal double Occupied => Docked + Inbound + Reservations.Values.Sum();
+
+        internal bool AlreadyCounted(string id) => AlreadyPresentOrArriving(id) || Reservations.ContainsKey(id);
+        internal bool AlreadyPresentOrArriving(string id) => DockedVessels.Contains(id) || Arrivals.ContainsKey(id);
+
+        internal (double Inbound, double Reserved) ReplacedBy(string port,
+            IReadOnlyDictionary<string, (string Port, MovementAction Action)> assignments)
+        {
+            double inbound = 0, reserved = 0;
+            foreach (var (id, tons) in Arrivals)
+                if (assignments.TryGetValue(id, out var target) && target.Port != port
+                    && target.Action is MovementAction.Redirect or MovementAction.Split or MovementAction.Sail)
+                    inbound += tons;
+            foreach (var (id, tons) in Reservations)
+                if (assignments.TryGetValue(id, out var target) && target.Port != port)
+                    reserved += tons;
+            return (inbound, reserved);
+        }
     }
+
+    private static Dictionary<string, (string Port, MovementAction Action)> SplitAssignments(IEnumerable<SplitReturnPort> ports) =>
+        ports.SelectMany(port => port.Departure.Batches.SelectMany(batch =>
+            batch.Members.Select(id => (Id: id, Target: (port.Load.Id, batch.Action)))))
+            .ToDictionary(entry => entry.Id, entry => entry.Target, StringComparer.Ordinal);
 
     private static Dictionary<string, PortElement> SplitPorts(Player player)
     {
@@ -176,8 +203,9 @@ internal sealed partial class StandingFleetController
                 {
                     var ship = docked[i];
                     if (!ship) continue;
-                    if (ship.isBuilding) load.Docked -= ship.Tonnage();
-                    else if (load.Counted.Add(ship.id.ToString())) counted.Add(ship.id.ToString());
+                    var id = ship.id.ToString();
+                    if (ship.isBuilding || !load.DockedVessels.Add(id)) load.Docked -= ship.Tonnage();
+                    else counted.Add(id);
                 }
             load.Docked = Math.Max(0, load.Docked);
             result.Add(port.Id, load);
@@ -196,8 +224,9 @@ internal sealed partial class StandingFleetController
                 if (!vessel || !vessel.IsInSea || !vessel.SeaGroupId.Equals(group.Id) || vessel.isBuilding) continue;
                 var id = vessel.id.ToString();
                 if (!counted.Add(id)) continue;
-                load.Counted.Add(id);
-                load.Inbound += vessel.Tonnage();
+                double tons = vessel.Tonnage();
+                load.Arrivals.Add(id, tons);
+                load.Inbound += tons;
             }
         }
 
@@ -205,10 +234,9 @@ internal sealed partial class StandingFleetController
         {
             if (order.SplitCenterId == null || order.NeedsNewOrder || order.ReceiptUnverified || order.FleetId != OwnerOf(id)
                 || order.Destination.PortId is not { } target || !result.TryGetValue(target, out var load)
-                || !Catalog.Vessels.TryGetValue(id, out var ship) || load.Counted.Contains(id)) continue;
+                || !Catalog.Vessels.TryGetValue(id, out var ship) || load.AlreadyCounted(id)) continue;
             // 已有异港在途的舰在旧港维持占用，直到实际改航。若同时有确认待令，新港也要保留其泊位。
             load.Reservations.Add(id, ship.PortTonnage);
-            load.Counted.Add(id);
         }
         return result;
     }
@@ -299,7 +327,7 @@ internal sealed partial class StandingFleetController
         {
             double tons = members[id].Tonnage();
             return new SplitReturnAllocation.Ship(id, tons, options[id].Select(port =>
-                new SplitReturnAllocation.Option(stats[port], load[port].Counted.Contains(id) ? 0 : tons)).ToArray());
+                new SplitReturnAllocation.Option(stats[port], load[port].AlreadyCounted(id) ? 0 : tons)).ToArray());
         });
         var placement = SplitReturnAllocation.Distribute(eligible, centerId, strategy);
         var placementsByPort = placement.ToLookup(p => p.Option.Port.Id, StringComparer.Ordinal);
@@ -318,9 +346,19 @@ internal sealed partial class StandingFleetController
                 new(), split: cache, vessels: members);
             foreach (var entry in departure.Rejected) rejected[entry.Key] = entry.Value;
             var valid = placementsByPort[port.Id].Where(p => !departure.Rejected.ContainsKey(p.Ship.Id)).ToArray();
-            double assignedTonnage = departure.Batches.SelectMany(batch => batch.Members).Sum(id => (double)members[id].Tonnage());
+            double assignedTonnage = departure.Batches.SelectMany(batch => batch.Members)
+                .Distinct(StringComparer.Ordinal).Sum(id => (double)members[id].Tonnage());
             review.Add(new(destination, port, departure, assignedTonnage, valid.Sum(p => p.Option.Added), valid.Count(p => p.Overflow)));
             if (ships.Length > 0) yield return null;
+        }
+        // 分配时仍用当前可用港容。预计结果只替换本次确实安排上的舰艇旧占用。
+        // 待执行舰若仍沿旧航路行驶，旧在途保留。真正接令后由原版航程和待令记录更新。
+        var assignments = SplitAssignments(review);
+        for (int i = 0; i < review.Count; i++)
+        {
+            var port = review[i];
+            var (inbound, reserved) = load[port.Load.Id].ReplacedBy(port.Load.Id, assignments);
+            review[i] = port with { Redirected = inbound, ReplacedReservations = reserved };
         }
         yield return new SplitReturnPreview(review, rejected);
     }
@@ -332,13 +370,16 @@ internal sealed partial class StandingFleetController
         var currentPorts = SplitPorts(player);
         if (plan.Ports.Any(port => !currentPorts.ContainsKey(port.Load.Id))) return false;
         var currentLoads = ReadSplitOccupancy(data, plan.Ports.Select(port => currentPorts[port.Load.Id]));
+        var assignments = SplitAssignments(plan.Ports);
         // 分帧复核显示完成后，再确认港容与预留仍是同一份数据，随后才开始写入。
         foreach (var port in plan.Ports)
         {
             var shown = port.Load;
             var current = currentLoads[shown.Id];
+            var (inbound, reserved) = current.ReplacedBy(shown.Id, assignments);
             if (shown.Capacity != currentPorts[shown.Id].GetPortCapacity() || shown.Docked != current.Docked
-                || shown.Inbound != current.Inbound || shown.Reserved != current.Reservations.Values.Sum()) return false;
+                || shown.Inbound != current.Inbound || shown.Reserved != current.Reservations.Values.Sum()
+                || inbound != port.Redirected || reserved != port.ReplacedReservations) return false;
         }
         int sent = 0, waiting = 0, unverified = 0;
         var errors = new List<string>();
@@ -397,16 +438,18 @@ internal sealed partial class StandingFleetController
         if (routes.Count == 0 || target == center) return null;
         var load = ReadSplitOccupancy(CampaignController.Instance.CampaignData, new[] { port })[target];
         double free = port.GetPortCapacity() - load.Occupied;
-        if (free >= 0) return null;
         var ready = routes.SelectMany(route => route.Source.Ships)
+            .DistinctBy(vessel => vessel.id.ToString(), StringComparer.Ordinal)
             .Select(vessel => (Id: vessel.id.ToString(), Tons: (double)vessel.Tonnage())).ToArray();
+        if (free >= ready.Where(ship => !load.AlreadyCounted(ship.Id)).Sum(ship => ship.Tons)) return null;
         foreach (var ship in ready) free += load.Reservations.GetValueOrDefault(ship.Id);
         var allowed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var ship in ready)
         {
-            if (ship.Tons <= free)
+            double added = load.AlreadyPresentOrArriving(ship.Id) ? 0 : ship.Tons;
+            if (added == 0 || added <= free)
             {
-                free -= ship.Tons;
+                free -= added;
                 allowed.Add(ship.Id);
             }
             else SetWaiting(ship.Id, "等待目的港腾出容量", false);

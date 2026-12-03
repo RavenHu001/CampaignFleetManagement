@@ -202,8 +202,8 @@ internal sealed partial class FleetPanel
         float foot = content.yMax - 41, half = content.width * .5f;
         ui.Draw(new Rect(content.x, foot, content.width, 1), Line, raycast: false);
         ui.Draw(new Rect(content.x, foot + 2, half, 19), Panel, $"在港 {load.Docked:N0} 吨", 13, ink: Muted);
-        ui.Draw(new Rect(content.x + half, foot + 2, half, 19), Panel, $"在途 {load.Inbound:N0} 吨", 13, ink: Muted);
-        ui.Draw(new Rect(content.x, foot + 21, half, 19), Panel, $"已预留 {load.Reserved:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x + half, foot + 2, half, 19), Panel, $"在途 {port.RemainingInbound:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x, foot + 21, half, 19), Panel, $"已预留 {port.RemainingReserved:N0} 吨", 13, ink: Muted);
         ui.Draw(new Rect(content.x + half, foot + 21, half, 19), Panel, $"本次新增 {port.Added:N0} 吨", 13, ink: Accent);
     }
 }
