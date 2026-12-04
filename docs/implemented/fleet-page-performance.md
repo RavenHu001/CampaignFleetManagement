@@ -276,3 +276,14 @@ Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.8.1.
 | --- | --- |
 | [v0.8.1 安装包](../../release/v0.8.1/CampaignFleetManagement-v0.8.1.zip) | `7B3F81428A00A50E278FEC489F2AB71851F795D35050CD2AD1CD88F135264A3F` |
 | 包内 `CampaignFleetManagement.dll` | `FAA36D41710A2DC9E3F0CB9B93F2C2368E20662E6BDEC7E17367EB8BD609E43F` |
+
+#### v0.8.2 舰队移动选点验证
+
+玩家使用同步至游戏目录的开发 DLL 复测，确认舰队移动选点的防误触行为正常。托管回归核对按下与松手的回调顺序、退出命令后同一次松手的归属，以及普通点击恢复。隔离副本在启动阶段验证了舰队、海战和潜艇战斗标记的三个原版回调及拦截，战役验证以玩家复测结果为准。[移动选点](fleet-command-dock.md#命令范围和选点流程)
+
+Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.8.2.0`，MelonLoader 版本为 `0.8.2`。发布 DLL 的方法定义与方法体均与实测开发 DLL 一致。ZIP 的 CRC 校验通过，包内 DLL 和使用说明分别与构建产物及仓库文件逐字节一致。[使用说明](../../release/v0.8.2/使用说明.txt)
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.8.2 安装包](../../release/v0.8.2/CampaignFleetManagement-v0.8.2.zip) | `8B3846376B4B7FBB7838D6F13E2ADF5A62C73FFADF6ACE57C178CA81641B2FA8` |
+| 包内 `CampaignFleetManagement.dll` | `797EBB5565892027CE69F4E196359DE2910DCEE41ABB4517EFAB9238E59AD948` |

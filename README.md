@@ -4,11 +4,11 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ## 下载与安装
 
-[下载 v0.8.1 ZIP](release/v0.8.1/CampaignFleetManagement-v0.8.1.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
+[下载 v0.8.2 ZIP](release/v0.8.2/CampaignFleetManagement-v0.8.2.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 解压 ZIP 或从源码构建，将 `CampaignFleetManagement.dll` 放入游戏根目录的 `Mods` 文件夹。更新时，关闭游戏并替换已有的同名 DLL。
-3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.8.1`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
+3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.8.2`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
 适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
@@ -29,6 +29,8 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 舰队带左端的「全部」「水面」「潜艇」同时筛选舰队卡、未编组、新建舰队候选和在建舰名册。水面使用青绿色，潜艇使用蓝紫色。切换模式会清掉被隐藏的勾选，选中的舰队仍匹配时保留选择。
 
 左侧名册的「港口」菜单可直接选择「在港」「不在港」或某个驻港。每次选择替换原港口条件，点「全部」清除港口筛选。搜索框接受驻港名称或片段，「排序 → 驻港」可按港名升降序。切换筛选会保留勾选，底部「清选」可清除整个选区。
+
+「移动」选点时，可点海面或本国港旗预览目的地。舰队和战斗标记的详情入口在选点期间暂停，退出后恢复。镜头平移、缩放和右键分层回退沿用现有操作。[移动选点](docs/implemented/fleet-command-dock.md#命令范围和选点流程)
 
 底部「职责」打开整队总览，按海上特遣舰队、在港泊地和待确认位置分组。点箭头看成员，双击编队或泊地定位，可逐组调整或从「批量设置」按当前选区操作。海上职责须覆盖原版特遣舰队的全部成员。[职责操作与规则](docs/implemented/fleet-role-command.md)
 
@@ -86,12 +88,12 @@ dotnet build -c Release
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
 | [docs/implemented/](docs/implemented/) | 已实现功能的规则、源码入口和验收记录，包括[智能归港](docs/implemented/fleet-split-return.md)。 |
 | [docs/planned/](docs/planned/) | 后续扩展规划与想法备忘。 |
-| [release/](release/) | 按版本存放安装包。[v0.8.1 ZIP](release/v0.8.1/CampaignFleetManagement-v0.8.1.zip) 内含 DLL 与[使用说明](release/v0.8.1/使用说明.txt)。 |
+| [release/](release/) | 按版本存放安装包。[v0.8.2 ZIP](release/v0.8.2/CampaignFleetManagement-v0.8.2.zip) 内含 DLL 与[使用说明](release/v0.8.2/使用说明.txt)。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
-在建舰显示顺序的玩家复测和包体校验见 v0.8.1 验收节。[v0.8.1 验收记录](docs/implemented/fleet-page-performance.md#v081-在建舰名册显示验证)
+舰队移动选点的玩家复测和包体校验见 v0.8.2 验收节。[v0.8.2 验收记录](docs/implemented/fleet-page-performance.md#v082-舰队移动选点验证)
 
 [开发方案](docs/implemented/development-draft.md) · [界面绘制与图片素材接入](docs/implemented/ui-rendering.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)

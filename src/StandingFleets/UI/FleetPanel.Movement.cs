@@ -10,6 +10,7 @@ internal sealed partial class FleetPanel
 {
     private bool HasMoveCommand => _expanded && _editor == Editor.None && (_fleet == null ? _checked.Count > 0 : CurrentFleet?.Members.Count > 0);
     internal bool PickingMovement => _moveIds != null;
+    internal bool PickingFleetMove => PickingMovement && !_splitPicking;
     // 以完整编制判断全选，搜索或舰种过滤只改变可见行。
     private bool WholeCommandFleet => CurrentFleet is { } fleet && (_checked.Count == 0
         || fleet.Members.Count == _checked.Count && fleet.Members.All(_checked.Contains));

@@ -11,6 +11,8 @@ internal static partial class FleetPanelInput
 {
     [ThreadStatic] private static CameraInput _cameraInput;
     private static bool _loggedMapClick;
+    private static bool _fleetMovePress;
+    private static int _fleetMoveDownFrame = -1, _fleetMoveReleaseFrame = -1;
     private record struct CameraInput(bool BlockMouse, bool BlockKeyboard);
 
     internal static void Install(HarmonyLib.Harmony harmony)
@@ -18,6 +20,10 @@ internal static partial class FleetPanelInput
         var worldClick = AccessTools.DeclaredMethod(typeof(CampaignMap), nameof(CampaignMap.OnClickDetected), new[] { typeof(Vector3) });
         // 原生 MapUI.<InitPortsUI>b__0 是地图旗标的点击回调。升级游戏后应复核这个生成的符号。
         var portClick = AccessTools.DeclaredMethod(typeof(MapUI.__c__DisplayClass65_0), "_InitPortsUI_b__0", new[] { typeof(PointerEventData) });
+        // 舰队和两种战斗标记通过各自的 UI 回调打开详情，不经过 OnClickDetected。
+        var groupClick = AccessTools.DeclaredMethod(typeof(MapUI.__c__DisplayClass75_0), "_RefreshMovingGroups_b__7", new[] { typeof(PointerEventData) });
+        var battleClick = AccessTools.DeclaredMethod(typeof(MapUI.__c__DisplayClass82_0), "_RefreshBattles_b__0", Type.EmptyTypes);
+        var subBattleClick = AccessTools.DeclaredMethod(typeof(MapUI.__c__DisplayClass82_2), "_RefreshBattles_b__3", Type.EmptyTypes);
         var update = AccessTools.DeclaredMethod(typeof(Cam), nameof(Cam.Update));
         var cameraMouse = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.CanHandleMouseInput), Type.EmptyTypes);
         var cameraKeyboard = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.CanHandleKeyboardInput), Type.EmptyTypes);
@@ -30,7 +36,8 @@ internal static partial class FleetPanelInput
         var nextTurn = AccessTools.DeclaredMethod(typeof(Ui), nameof(Ui.NextTurn), new[] { typeof(bool) });
         var mapInput = AccessTools.DeclaredMethod(typeof(CampaignMap), nameof(CampaignMap.DetectClick), Type.EmptyTypes);
         var unload = AccessTools.DeclaredMethod(typeof(GameManager), nameof(GameManager.UnloadCampaign), Type.EmptyTypes);
-        if (worldClick == null || portClick == null || update == null || cameraMouse == null || cameraKeyboard == null || moveKeys == null
+        if (worldClick == null || portClick == null || groupClick == null || battleClick == null || subBattleClick == null
+            || update == null || cameraMouse == null || cameraKeyboard == null || moveKeys == null
             || menu == null || message == null || page == null || uiLate == null || nextTurn == null
             || mapInput == null || unload == null)
             throw new MissingMethodException("无法绑定舰队栏地图输入入口。");
@@ -38,6 +45,10 @@ internal static partial class FleetPanelInput
         harmony.Patch(worldClick, prefix: click);
         harmony.Patch(portClick, prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowPortClick))
             { priority = Priority.First });
+        var markerClick = new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowMapMarkerClick)) { priority = Priority.First };
+        harmony.Patch(groupClick, prefix: markerClick);
+        harmony.Patch(battleClick, prefix: markerClick);
+        harmony.Patch(subBattleClick, prefix: markerClick);
         // 原版 DetectClick 的海图右键会调用上面的 OnClickDetected；同一方法的 Esc
         // 分支还会清空已有的地图航线。取消拖动、编辑或上下文菜单时只消费这一帧的 Esc。
         harmony.Patch(mapInput, prefix: new HarmonyMethod(typeof(FleetPanelInput), nameof(AllowMapKeyboard)));
@@ -68,10 +79,39 @@ internal static partial class FleetPanelInput
         // 等 Mod 更新在松手时执行回退，避免同一次点击先向原版派令。
         BeginRightBack();
         var mod = Mod.Instance;
-        return !RightBackOwnsPress && mod?.Picker.IsPickingOnMap != true && mod?.Construction?.Picking != true
+        return !RightBackOwnsPress && !FleetMoveOwnsPress() && mod?.Picker.IsPickingOnMap != true && mod?.Construction?.Picking != true
             && mod?.Construction?.OwnsPointer != true && mod?.StandingFleets?.CommandOpen != true
             && mod?.StandingFleets?.OwnsPointer != true;
     }
+
+    private static bool AllowMapMarkerClick() => !FleetMoveOwnsPress() && Mod.Instance?.StandingFleets?.PickingFleetMove != true;
+
+    internal static void UpdateFleetMovePress()
+    {
+        // 原版事件系统可能先于 Mod 更新。两个入口读取同一次按下，松手帧即使命令已关闭也保留归属。
+        int frame = Time.frameCount;
+        if (_fleetMoveDownFrame != frame && Input.GetMouseButtonDown(0))
+        {
+            _fleetMoveDownFrame = frame;
+            _fleetMovePress = Mod.Instance?.StandingFleets?.PickingFleetMove == true;
+        }
+        if (!_fleetMovePress || Input.GetMouseButton(0) || _fleetMoveDownFrame == frame) return;
+        _fleetMovePress = false;
+        if (Input.GetMouseButtonUp(0)) _fleetMoveReleaseFrame = frame;
+    }
+
+    private static bool FleetMoveOwnsPress()
+    {
+        UpdateFleetMovePress();
+        return _fleetMovePress || _fleetMoveReleaseFrame == Time.frameCount;
+    }
+
+    internal static void ResetFleetMovePress()
+    {
+        _fleetMovePress = false;
+        _fleetMoveDownFrame = _fleetMoveReleaseFrame = -1;
+    }
+
     private static bool AllowPortClick(MapUI.__c__DisplayClass65_0 __instance, PointerEventData __0)
     {
         var mod = Mod.Instance;
@@ -79,6 +119,9 @@ internal static partial class FleetPanelInput
         var fleets = mod.StandingFleets;
         var construction = mod.Construction;
         if (RightBackOwnsPress || construction?.OwnsPointer == true || fleets?.OwnsPointer == true) return false;
+        // 移动跟随现有港旗回调预览目的港。若原移动已退出，旧手势不能落入下一项选港或打开港口详情。
+        if (__0?.button == PointerEventData.InputButton.Left && FleetMoveOwnsPress() && fleets?.PickingFleetMove != true)
+            return false;
         // 原版页选港、在建舰分配和现役移动共享同一旗标入口。未接管时放行以打开原版港口详情。
         bool legacy = mod.Picker.IsPickingOnMap;
         bool building = construction?.Picking == true;
@@ -167,6 +210,7 @@ internal static partial class FleetPanelInput
     private static void ResetConstruction()
     {
         ResetRightBack();
+        ResetFleetMovePress();
         Mod.Instance?.Construction?.Reset();
     }
 

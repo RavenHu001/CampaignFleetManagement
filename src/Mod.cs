@@ -2,7 +2,7 @@ using System;
 using Il2Cpp;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.8.1", "RavenHu001")]
+[assembly: MelonInfo(typeof(CampaignFleetManagement.Mod), "Campaign Fleet Management", "0.8.2", "RavenHu001")]
 [assembly: MelonGame("Game Labs", "Ultimate Admiral Dreadnoughts")]
 // 由 OnInitializeMelon 统一注册补丁，以便入口绑定失败时撤回本 Mod 的整组补丁。
 [assembly: HarmonyDontPatchAll]
@@ -167,6 +167,7 @@ public sealed class Mod : MelonMod
     {
         // 两个名册和智能归港的分帧复核都在下方更新。先确定右键归属、应用回退，
         // 避免面板各自消费同一次点击，也避免待取消的确认在这个松手帧发出。
+        FleetPanelInput.UpdateFleetMovePress();
         FleetPanelInput.UpdateRightBack();
         if (Construction != null && UnityEngine.Time.unscaledTime >= _nextConstructionRetry)
         {
@@ -218,6 +219,7 @@ public sealed class Mod : MelonMod
         // 再还原界面并撤回由独立 Harmony ID 安装的补丁。
         Instance = null;
         FleetPanelInput.ResetRightBack();
+        FleetPanelInput.ResetFleetMovePress();
         _standingFleetHarmony?.UnpatchSelf();
         _mapInputHarmony?.UnpatchSelf();
         Construction?.Reset();

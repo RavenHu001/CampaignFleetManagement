@@ -48,6 +48,8 @@
 
 拖拽平移、滚轮缩放和右键分层回退沿用当前操作。退出移动选点后，地图元素恢复普通点击行为。[移动选点](../../src/StandingFleets/UI/FleetPanel.Movement.cs) · [地图输入](../../src/Map/FleetPanelInput.cs)
 
+已纳入 v0.8.2，覆盖独立的舰队和战斗标记回调，并在退出移动后的同一次松手保留点击归属。[移动选点实现](../implemented/fleet-command-dock.md#命令范围和选点流程) · [v0.8.2 验收记录](../implemented/fleet-page-performance.md#v082-舰队移动选点验证)
+
 ### 跨舰队临时选舰派遣
 
 设想用一次临时选区调遣分属不同常备舰队的舰艇。现有单队名册和「未编组」已覆盖当前调遣需求。
