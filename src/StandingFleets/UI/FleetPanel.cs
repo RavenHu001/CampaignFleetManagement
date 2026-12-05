@@ -39,6 +39,12 @@ internal sealed partial class FleetPanel
     private sealed record Hit(Rect Bounds, Area Kind, string? Id, Action? Click, ScrollTrack? Track = null);
 
     internal FleetPanel(StandingFleetController controller) => _controller = controller;
+    internal void InvalidateTheme()
+    {
+        _surface?.ClearTheme();
+        _dirty = true;
+    }
+
     internal void RefreshVesselDetails()
     {
         _details.Invalidate();

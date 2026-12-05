@@ -84,7 +84,7 @@ internal sealed partial class ConstructionPanel
             return;
         }
 
-        ui.Frame(_panel);
+        var textFill = ui.Frame(_panel, "roster.construction") ? Color.clear : Panel;
         ui.DrawFleetFilterStrip(_panel, _fleetFilter);
         float x = _panel.x + 10, y = _panel.y, w = _panel.width - 20;
         var sortButton = new Rect(x + w - 120, y + 39, 120, 29);
@@ -96,7 +96,7 @@ internal sealed partial class ConstructionPanel
             _ => Text("在建舰", "Construction")
         };
         if (_scrap == null && _composition.Length > 0) title += $" · {_composition}";
-        ui.Draw(new Rect(x, y + 5, closeButton.x - x - 6, 32), Panel, title, 19, bold: true, maxLines: 1);
+        ui.Draw(new Rect(x, y + 5, closeButton.x - x - 6, 32), textFill, title, 19, bold: true, maxLines: 1);
         Button("close", closeButton, "×", Toggle);
         if (_scrap != null)
         {

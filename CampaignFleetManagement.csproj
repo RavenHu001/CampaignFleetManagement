@@ -23,6 +23,7 @@
     <Reference Include="Assembly-CSharp" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\Assembly-CSharp.dll" />
     <Reference Include="Il2Cppmscorlib" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\Il2Cppmscorlib.dll" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.CoreModule.dll" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.ImageConversionModule.dll" />
     <Reference Include="UnityEngine.PhysicsModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.PhysicsModule.dll" />
     <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.InputLegacyModule.dll" />
     <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(UadGameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.TextRenderingModule.dll" />

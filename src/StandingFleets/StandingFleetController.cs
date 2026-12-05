@@ -47,6 +47,7 @@ internal sealed partial class StandingFleetController
     internal RosterVesselDetails.Dock? DetailDock => _panel.DetailDock;
     internal void PickPort(PortElement port) => _panel.PickPort(port);
     internal bool WantsEscape => _visible && _panel.WantsEscape && CanUsePanel();
+    internal void InvalidateTheme() => _panel.InvalidateTheme();
     internal string? OwnerOf(string vesselId) => _roster.OwnerOf(vesselId);
     internal string? CheckTransfer(IReadOnlyList<string> ids, string? target) => _roster.CheckTransfer(ids, target, Catalog);
 

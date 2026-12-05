@@ -14,6 +14,7 @@ namespace CampaignFleetManagement;
 internal class MapPanelSurface
 {
     internal const float Width = 1920, Height = 1080;
+    internal const float ReferencePixelsPerUnit = 100;
     internal static readonly Color Panel = new(.050f, .090f, .118f, .98f);
     internal static readonly Color Cell = new(.112f, .166f, .207f);
     internal static readonly Color Active = new(.058f, .302f, .316f);
@@ -46,6 +47,7 @@ internal class MapPanelSurface
         internal readonly RectTransform Rect;
         internal readonly Image Background;
         internal TextMeshProUGUI? Label;
+        internal ThemeGraphic? Graphic;
         internal bool Clipped, Rotated;
 
         internal Tile(RectTransform rect)
@@ -72,6 +74,7 @@ internal class MapPanelSurface
             scale.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scale.referenceResolution = new Vector2(Width, Height);
             scale.matchWidthOrHeight = .5f;
+            scale.referencePixelsPerUnit = ReferencePixelsPerUnit;
             root.AddComponent<GraphicRaycaster>();
             Search = MakeInput("ShipSearch", searchHint);
         }
@@ -85,9 +88,9 @@ internal class MapPanelSurface
         }
     }
 
-    private static TMP_FontAsset FindFont()
+    internal static TMP_FontAsset FindFont(GameObject? preferred = null)
     {
-        var hud = G.ui?.WorldMapWindow;
+        var hud = preferred ? preferred : G.ui?.WorldMapWindow;
         var label = hud ? hud!.GetComponentInChildren<TMP_Text>(true) : null;
         var hudFont = label ? label!.font : null;
         if (SupportsRoster(hudFont)) return hudFont!;
@@ -108,7 +111,7 @@ internal class MapPanelSurface
         if (_root && _root.gameObject.activeSelf != visible) _root.gameObject.SetActive(visible);
     }
 
-    protected static RectTransform Child(Transform parent, string name)
+    internal static RectTransform Child(Transform parent, string name)
     {
         var node = new GameObject(name, Il2CppType.Of<RectTransform>());
         var rect = node.transform.Cast<RectTransform>();
@@ -116,14 +119,16 @@ internal class MapPanelSurface
         return rect;
     }
 
-    protected static void Place(RectTransform rect, Rect area)
+    internal static void Place(RectTransform rect, Rect area)
     {
         rect.anchorMin = new Vector2(area.xMin / Width, 1 - area.yMax / Height);
         rect.anchorMax = new Vector2(area.xMax / Width, 1 - area.yMin / Height);
         rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 
-    protected TextMeshProUGUI AddLabel(RectTransform rect, string name)
+    protected TextMeshProUGUI AddLabel(RectTransform rect, string name) => AddLabel(rect, name, _font);
+
+    internal static TextMeshProUGUI AddLabel(RectTransform rect, string name, TMP_FontAsset font)
     {
         var child = Child(rect, name);
         child.anchorMin = Vector2.zero;
@@ -131,7 +136,7 @@ internal class MapPanelSurface
         child.offsetMin = new Vector2(4, 0);
         child.offsetMax = new Vector2(-4, 0);
         var label = child.gameObject.AddComponent<TextMeshProUGUI>();
-        label.font = _font;
+        label.font = font;
         label.color = Ink;
         label.richText = false; // 玩家可在舰名中使用括号、尖括号或其他普通文本。
         label.alignment = TextAlignmentOptions.MidlineLeft;
@@ -201,16 +206,25 @@ internal class MapPanelSurface
 
     internal void EndClip() => _clipBounds = null;
 
-    internal void Frame(Rect bounds)
+    internal static ThemeGraphic? Theme(string id) => Mod.Instance?.Themes?.Find(id);
+
+    // 返回底纹是否接管填充。调用方据此让同色的标签背景透出底纹。
+    internal bool Frame(Rect bounds, string? theme = null, Color? fill = null, Color? edge = null, string borderVariant = "")
     {
-        Draw(bounds, Line);
-        Draw(Inset(bounds, 1), Panel);
+        var background = theme == null ? null : Theme(theme + ".background");
+        var border = theme == null ? null : Theme(theme + ".border" + borderVariant);
+        Draw(bounds, border.HasValue ? Color.clear : edge ?? Line);
+        Draw(Inset(bounds, 1), background.HasValue ? Color.white : fill ?? Panel, graphic: background);
+        if (border.HasValue) Draw(bounds, Color.white, raycast: false, graphic: border);
+        return background.HasValue;
     }
 
     internal void ButtonFace(Rect bounds, string text, bool active = false, bool enabled = true, bool danger = false)
     {
-        Draw(bounds, active ? Accent : Line);
-        var fill = active ? Active : !enabled ? Cell : danger ? Warning : ControlFill;
+        string state = active ? "active" : !enabled ? "disabled" : danger ? "danger" : "normal";
+        var graphic = Theme("button.common." + state);
+        Draw(bounds, graphic.HasValue ? Color.white : active ? Accent : Line, graphic: graphic);
+        var fill = graphic.HasValue ? Color.clear : active ? Active : !enabled ? Cell : danger ? Warning : ControlFill;
         Draw(Inset(bounds, 1), fill, text, 15, true, ink: enabled ? Ink : Muted, bold: active);
     }
 
@@ -240,7 +254,8 @@ internal class MapPanelSurface
 
     // 有行数限制且实际省略文字时返回 true。调用方可在此时才提供全文悬停提示。
     internal bool Draw(Rect area, Color background, string label = "", int size = 16, bool center = false,
-        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false, int maxLines = 0)
+        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false, int maxLines = 0,
+        ThemeGraphic? graphic = null)
     {
         if (_used == _tiles.Count)
         {
@@ -265,6 +280,7 @@ internal class MapPanelSurface
             Place(tile.Rect, new Rect((area.x - clip.x) * Width / clip.width, (area.y - clip.y) * Height / clip.height,
                 area.width * Width / clip.width, area.height * Height / clip.height));
         else Place(tile.Rect, area);
+        SetGraphic(tile, graphic);
         tile.Background.color = background;
         tile.Background.raycastTarget = raycast;
         // 描边、复选框和状态条只用 Image。某个复用槽首次承载文字时才分配字网格与裁剪器。
@@ -362,6 +378,22 @@ internal class MapPanelSurface
         for (int i = _used; i < _tiles.Count; i++) _tiles[i].Rect.gameObject.SetActive(false);
     }
 
+    internal void ClearTheme()
+    {
+        if (!_root) return;
+        foreach (var tile in _tiles) SetGraphic(tile, null);
+    }
+
+    private static void SetGraphic(Tile tile, ThemeGraphic? graphic)
+    {
+        if (tile.Graphic == graphic) return;
+        tile.Background.sprite = graphic?.Sprite;
+        tile.Background.type = graphic is { Sliced: true } ? Image.Type.Sliced : Image.Type.Simple;
+        tile.Background.preserveAspect = graphic is { PreserveAspect: true };
+        tile.Background.fillCenter = graphic is not { FillCenter: false };
+        tile.Graphic = graphic;
+    }
+
     internal static Rect ScreenBounds(RectTransform rect)
     {
         var canvas = rect.GetComponentInParent<Canvas>();
@@ -388,6 +420,8 @@ internal class MapPanelSurface
 
     internal void Dispose()
     {
-        if (_root) Object.Destroy(_root.gameObject);
+        if (!_root) return;
+        ClearTheme();
+        Object.Destroy(_root.gameObject);
     }
 }

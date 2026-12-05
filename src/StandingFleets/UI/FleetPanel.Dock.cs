@@ -184,14 +184,16 @@ internal sealed partial class FleetPanel
     private void DrawDock()
     {
         var ui = _surface!;
-        ui.Frame(Dock);
+        Color dockFill = ViewFilter switch
+        {
+            FleetViewFilter.Submarine => new Color(.079f, .089f, .155f),
+            FleetViewFilter.Surface => new Color(.044f, .123f, .126f),
+            _ => Panel
+        };
+        ui.Frame(Dock, "fleet.dock", fill: dockFill);
         var fleets = VisibleFleets;
         if (ViewFilter != FleetViewFilter.All)
-        {
-            ui.Draw(Inset(Dock, 1), ViewFilter == FleetViewFilter.Submarine
-                ? new Color(.079f, .089f, .155f) : new Color(.044f, .123f, .126f));
             ui.Draw(new Rect(Dock.x + 1, Dock.y + 1, Dock.width - 2, 3), FleetTint(ViewFilter), raycast: false);
-        }
         _cardOffset = Math.Clamp(_cardOffset, 0, MaximumCardOffset);
         var viewport = CardViewport;
         float railX = DockLeft + 7;
@@ -247,8 +249,8 @@ internal sealed partial class FleetPanel
         var ui = _surface!;
         var fill = selected ? FleetSelectionFill(ViewFilter) : Cell;
         var edge = hovered ? (_dropValid ? Accent : Officer) : selected ? FleetTint(ViewFilter) : Line;
-        ui.Draw(box, edge);
-        ui.Draw(Inset(box, 1), fill);
+        string border = hovered ? (_dropValid ? ".drop-allowed" : ".drop-denied") : selected ? ".selected" : ".normal";
+        Color textFill = ui.Frame(box, "fleet.card", fill, edge, border) ? Color.clear : fill;
         if (selected || hovered)
             ui.Draw(new Rect(box.x + 1, box.y + 1, box.width - 2, 3), edge, raycast: false);
         var kind = fleet == null ? ViewFilter == FleetViewFilter.All ? "◇ 舰艇池" : $"◇ {ViewFilter.Label()}"
@@ -260,11 +262,11 @@ internal sealed partial class FleetPanel
             ui.Draw(new Rect(kindBounds.xMax, kindBounds.y, 37, kindBounds.height), fill, $"修 {summary.Repairing}",
                 11, ink: Officer, right: true);
         }
-        ui.Draw(kindBounds, fill, kind, 13, ink: Muted);
-        ui.Draw(new Rect(box.x + 4, box.y + 27, box.width - 8, 41), fill, title, 16, bold: true, maxLines: 2);
-        ui.Draw(new Rect(box.x + 4, box.y + 70, box.width - 8, 30), fill, $"{summary.Count} 艘", 23, bold: true);
-        ui.Draw(new Rect(box.x + 4, box.y + 100, box.width - 8, 18), fill, Tonnage(summary, compact: true), 14, ink: Accent);
-        ui.Draw(new Rect(box.x + 4, box.y + 119, box.width - 8, 18), fill, $"海上 {summary.AtSea} · 在港 {summary.InPort}", 12, ink: Muted);
+        ui.Draw(kindBounds, textFill, kind, 13, ink: Muted);
+        ui.Draw(new Rect(box.x + 4, box.y + 27, box.width - 8, 41), textFill, title, 16, bold: true, maxLines: 2);
+        ui.Draw(new Rect(box.x + 4, box.y + 70, box.width - 8, 30), textFill, $"{summary.Count} 艘", 23, bold: true);
+        ui.Draw(new Rect(box.x + 4, box.y + 100, box.width - 8, 18), textFill, Tonnage(summary, compact: true), 14, ink: Accent);
+        ui.Draw(new Rect(box.x + 4, box.y + 119, box.width - 8, 18), textFill, $"海上 {summary.AtSea} · 在港 {summary.InPort}", 12, ink: Muted);
         var track = new Rect(box.x + 7, box.y + 151, box.width - 14, 4);
         if (fleet != null)
         {
@@ -278,7 +280,7 @@ internal sealed partial class FleetPanel
                     AddTooltip(area, CapacityLabel(capacity) + (capacity.Used > capacity.Limit ? " · 超额" : ""));
             }
         }
-        ui.Draw(new Rect(box.x + 4, box.y + 137, box.width - 8, 13), fill, summary.Composition, 11, raycast: false, ink: Muted, maxLines: 1);
+        ui.Draw(new Rect(box.x + 4, box.y + 137, box.width - 8, 13), textFill, summary.Composition, 11, raycast: false, ink: Muted, maxLines: 1);
         if (!CommandOpen || !selected)
             _hits.Add(new Hit(hit, Area.Card, id, CommandOpen ? () => SelectCommandFleet(id) : null));
     }
@@ -300,7 +302,7 @@ internal sealed partial class FleetPanel
     {
         if (!CommandStripVisible) return;
         var ui = _surface!;
-        ui.Frame(CommandStrip);
+        ui.Frame(CommandStrip, "command.bar");
         bool ready = HasMoveCommand;
         var warning = fleet == null ? null : _controller.SplitOverflowWarning(fleet.Id);
         bool whole = WholeCommandFleet;
@@ -385,11 +387,14 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         var fill = active ? Active : enabled ? ControlFill : Panel;
-        ui.Draw(box, active ? Accent : warning != null ? Officer : Line);
-        ui.Draw(Inset(box, 1), fill);
-        ui.Draw(new Rect(box.x + 2, box.y + 4, box.width - 4, 23), fill, warning == null ? title : title + " !", 17, true,
+        string state = active ? "active" : !enabled ? "disabled" : warning != null ? "warning" : "normal";
+        var graphic = Theme("button.command." + state);
+        ui.Draw(box, graphic.HasValue ? Color.white : active ? Accent : warning != null ? Officer : Line, graphic: graphic);
+        if (!graphic.HasValue) ui.Draw(Inset(box, 1), fill);
+        var textFill = graphic.HasValue ? Color.clear : fill;
+        ui.Draw(new Rect(box.x + 2, box.y + 4, box.width - 4, 23), textFill, warning == null ? title : title + " !", 17, true,
             ink: active || enabled ? Ink : Muted, bold: true);
-        ui.Draw(new Rect(box.x + 2, box.y + 28, box.width - 4, 20), fill, detail, 13, true,
+        ui.Draw(new Rect(box.x + 2, box.y + 28, box.width - 4, 20), textFill, detail, 13, true,
             ink: active ? Accent : Muted, maxLines: 1);
         _hits.Add(new Hit(box, Area.Control, title, enabled || active ? action : null));
     }

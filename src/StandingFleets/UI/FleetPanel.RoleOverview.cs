@@ -213,6 +213,11 @@ internal sealed partial class FleetPanel
     private void DrawRoleChevron(Vector2 center, bool expanded)
     {
         var ui = _surface!;
+        if (Theme(expanded ? "icon.role.expanded" : "icon.role.collapsed") is { } graphic)
+        {
+            ui.Draw(new Rect(center.x - 6, center.y - 6, 12, 12), Color.white, raycast: false, graphic: graphic);
+            return;
+        }
         if (expanded)
         {
             var tip = center + new Vector2(0, 3);

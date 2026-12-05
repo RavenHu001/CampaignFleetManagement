@@ -34,6 +34,12 @@ internal sealed partial class ConstructionPanel
 
     internal ConstructionPanel(Mod mod) => _mod = mod;
 
+    internal void InvalidateTheme()
+    {
+        _surface?.ClearTheme();
+        _dirty = true;
+    }
+
     internal bool HasOrder => _order != null;
     internal bool Picking => HasOrder && _visible && CanUseMap();
     internal bool Renaming => _visible && _renameId != null && CanUseMap();

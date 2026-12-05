@@ -121,13 +121,13 @@ internal sealed partial class FleetPanel
     private void DrawRoster(StandingFleet? fleet)
     {
         var ui = _surface!;
-        ui.Frame(Roster);
+        var textFill = ui.Frame(Roster, "roster.in-service") ? Color.clear : Panel;
         ui.DrawFleetFilterStrip(Roster, ViewFilter);
         float titleX = Roster.x + 10;
         var titleBounds = new Rect(titleX, 337, SortButton.x - titleX - 6, 35);
         string title = fleet?.Name ?? "未编组舰艇";
         if (ViewFilter != FleetViewFilter.All) title = $"{ViewFilter.Label()} · {title}";
-        if (ui.Draw(titleBounds, Panel, title, 19, ink: Ink, bold: true, maxLines: 1)) AddTooltip(titleBounds, title);
+        if (ui.Draw(titleBounds, textFill, title, 19, ink: Ink, bold: true, maxLines: 1)) AddTooltip(titleBounds, title);
         DrawSummary(new Rect(titleX, 372, Roster.width - 20, 42), SummaryFor(fleet), fleet?.IsSubmarine);
         var sort = EffectiveSort(fleet);
         Control(SortButton, sort.ButtonLabel, ToggleSortMenu, _sortMenuOpen, enabled: !EditingVessel, id: "sort");
@@ -159,12 +159,12 @@ internal sealed partial class FleetPanel
             detailBounds.HasValue ? detail!.Id : null, building: false);
         for (int i = 0; i < VisibleRows && _rowOffset + i < rows.Count; i++)
             DrawRow(rows[_rowOffset + i], fleet, new Rect(rowLeft, RosterScroll.y + RowPitch * i, rowRight - rowLeft, RowPitch - 3));
-        if (rows.Count == 0) ui.Draw(new Rect(Roster.x + 6, RosterScroll.y + 4, Roster.width - 12, 43), Panel, "当前列表中没有符合条件的舰艇。", 15);
+        if (rows.Count == 0) ui.Draw(new Rect(Roster.x + 6, RosterScroll.y + 4, Roster.width - 12, 43), textFill, "当前列表中没有符合条件的舰艇。", 15);
         ui.Draw(new Rect(contentLeft, 704, Roster.width - 20, 1), Line, raycast: false);
         string count = rows.Count == 0 ? "0 艘" : $"{_rowOffset + 1}–{Math.Min(rows.Count, _rowOffset + VisibleRows)} / {rows.Count} 艘";
         var clear = new Rect(rowRight - 78, 710, 78, 28);
         var detailsButton = new Rect(clear.x - 64, clear.y, 58, clear.height);
-        ui.Draw(new Rect(contentLeft, clear.y, detailsButton.x - contentLeft - 6, clear.height), Panel,
+        ui.Draw(new Rect(contentLeft, clear.y, detailsButton.x - contentLeft - 6, clear.height), textFill,
             _checked.Count > 0 ? $"{count} · 已选 {_checked.Count}" : count, 14);
         Control(detailsButton, "详情", () => _details.Toggle(hasTarget),
             active: detailBounds.HasValue || (_details.Enabled && !hasTarget),

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "assets": {
+    "fleet.dock.background": { "file": "panel-background.png" },
+    "fleet.dock.border": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "fleet.card.background": { "file": "card-background.png", "scale": 2 },
+    "fleet.card.border.normal": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "roster.in-service.background": { "file": "panel-background.png" },
+    "roster.in-service.border": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "roster.construction.background": { "file": "panel-background.png" },
+    "roster.construction.border": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "command.bar.background": { "file": "panel-background.png" },
+    "command.bar.border": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "button.common.normal": {
+      "file": "command-button.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 12, "bottom": 12 }
+    },
+    "button.command.normal": {
+      "file": "command-button.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 12, "bottom": 12 }
+    },
+    "icon.role.collapsed": { "file": "role-expand.png", "scale": 2 }
+  }
+}

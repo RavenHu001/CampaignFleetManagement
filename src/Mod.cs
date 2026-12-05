@@ -18,6 +18,9 @@ public sealed class Mod : MelonMod
     internal FleetRefreshProbe? RefreshProbe { get; private set; }
     internal StandingFleetController? StandingFleets { get; private set; }
     internal ConstructionPanel? Construction { get; private set; }
+    internal ThemeLibrary? Themes { get; private set; }
+    private ThemeMenu? _themeMenu;
+    private float _nextThemeMenuRetry;
     private FleetPersistence? _fleetPersistence;
     private HarmonyLib.Harmony? _standingFleetHarmony;
     private float _nextFleetRetry;
@@ -46,6 +49,7 @@ public sealed class Mod : MelonMod
         var preferences = MelonPreferences.CreateCategory("CampaignFleetManagement");
         _probeLogs = preferences.CreateEntry("ProbeLogs", true, description: "Log fleet port picker diagnostics.");
         _probeOnly = preferences.CreateEntry("ProbeOnly", false, description: "Run passive diagnostics without adding map selection.");
+        if (!ProbeOnly) Themes = new ThemeLibrary(preferences, LoggerInstance);
         // 共用输入独立于常备舰队的附属存档。附属存档入口绑定失败时，仍可在地图分配原版完工港。
         var mapInputHarmony = new HarmonyLib.Harmony(HarmonyInstance.Id + ".MapInput");
         try
@@ -165,6 +169,7 @@ public sealed class Mod : MelonMod
 
     public override void OnUpdate()
     {
+        UpdateThemes();
         // 两个名册和智能归港的分帧复核都在下方更新。先确定右键归属、应用回退，
         // 避免面板各自消费同一次点击，也避免待取消的确认在这个松手帧发出。
         FleetPanelInput.UpdateFleetMovePress();
@@ -205,6 +210,41 @@ public sealed class Mod : MelonMod
         }
     }
 
+    private void UpdateThemes()
+    {
+        if (Themes is not { } themes) return;
+        using (var retired = themes.Update())
+        {
+            if (retired != null)
+            {
+                Construction?.InvalidateTheme();
+                StandingFleets?.InvalidateTheme();
+            }
+        }
+        if (UnityEngine.Time.unscaledTime < _nextThemeMenuRetry) return;
+        try
+        {
+            if (ThemeMenu.CanShow())
+            {
+                if (_themeMenu is not { Alive: true }) _themeMenu = new ThemeMenu(themes);
+                _themeMenu.Update();
+            }
+            else CloseThemeMenu();
+        }
+        catch (Exception error)
+        {
+            CloseThemeMenu();
+            _nextThemeMenuRetry = UnityEngine.Time.unscaledTime + 3f;
+            LoggerInstance.Warning($"Fleet theme menu unavailable: {error.Message}");
+        }
+    }
+
+    private void CloseThemeMenu()
+    {
+        _themeMenu?.Dispose();
+        _themeMenu = null;
+    }
+
     public override void OnLateUpdate()
     {
         if (_viewportHarmony != null)
@@ -227,6 +267,9 @@ public sealed class Mod : MelonMod
         _fleetPersistence?.Dispose();
         StandingFleets?.Dispose();
         StandingFleets = null;
+        CloseThemeMenu();
+        Themes?.Dispose();
+        Themes = null;
         Picker?.Discard();
         FleetRows?.Reset();
         SubmarineRows?.Reset();
