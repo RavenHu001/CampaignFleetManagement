@@ -1,25 +1,29 @@
 # Mod 界面绘制与图片素材接入
 
-大地图的舰队栏、左侧现役名册与命令页、右侧在建舰名册，都由 Mod 在运行时用 Unity UGUI 绘制。背景和按钮主要由纯色 `Image` 叠成，舰名、数量和状态由 TextMeshPro 即时排版。图片美化可从这些区域的底框、按钮和图标入手。舰队、潜艇原版页上的选港入口另有绘制路径，地图顶部页签、国情面板和回合按钮也属于原版界面。
+大地图的舰队栏、左侧现役名册与命令页、右侧在建舰名册，都由 Mod 在运行时用 Unity UGUI 绘制。主题可替换指定的底纹、边框、按钮底和职责展开图标，未提供的素材使用内置绘制样式。舰名、数量和状态由 TextMeshPro 即时排版。舰队、潜艇原版页上的选港入口另有绘制路径，地图顶部页签、国情面板和回合按钮也属于原版界面。
 
 ## 绘制入口与对象生命周期
 
 ```mermaid
 flowchart LR
-    A[Mod OnUpdate] --> B[常备舰队控制器]
+    A[Mod OnUpdate] --> T[主题缓存]
+    A --> M[标题主菜单主题选择器]
+    M --> T
+    A --> B[常备舰队控制器]
     A --> C[在建舰名册]
     A --> D[原版窗口选港]
     B --> E[舰队卡 命令页 现役名册]
     C --> F[在建舰入口与列表]
     E --> G[MapPanelSurface]
     F --> G
+    G --> T
     D --> H[PortPickerUi]
     E --> I[MapPortMarkers]
     F --> I
     H --> I
 ```
 
-`Mod.OnUpdate` 先处理右键回退，再更新在建舰、常备舰队和原版窗口选港。大地图的两个名册根据数据、指针和布局变化设置 `_dirty`，由 `Render()` 重排。切页、原版弹窗或战役状态变化会隐藏面板并释放地图输入。现役和在建的画布分别使用 `sortingOrder` 160 和 161。 [Mod 更新入口](../../src/Mod.cs) · [现役显示与重排](../../src/StandingFleets/UI/FleetPanel.cs) · [在建舰更新](../../src/Construction/ConstructionPanel.cs)
+`Mod.OnUpdate` 在帧开始时推进主题加载和选择器，再处理右键回退并更新在建舰、常备舰队和原版窗口选港。主题发布、数据、指针或布局变化会让名册设置 `_dirty`，由 `Render()` 重排。切页、原版弹窗或战役状态变化会隐藏面板并释放地图输入。现役和在建的画布分别使用 `sortingOrder` 160 和 161。 [Mod 更新入口](../../src/Mod.cs) · [现役显示与重排](../../src/StandingFleets/UI/FleetPanel.cs) · [在建舰更新](../../src/Construction/ConstructionPanel.cs)
 
 `MapPanelSurface` 使用 `ScreenSpaceOverlay` 和 **1920 × 1080 参考画布**，`CanvasScaler` 的屏幕宽高匹配权重为 `0.5`。`Place` 把左上角为原点的 `Rect` 转成归一化锚点，`FromScreen` 将屏幕指针换回同一坐标。所列尺寸都是参考画布单位，可随屏幕缩放。以宽高比和留边设计贴图，接入时以代码中的矩形为落点。 [通用画布与坐标转换](../../src/Map/MapPanelSurface.cs)
 
@@ -33,7 +37,7 @@ flowchart LR
 | 舰队卡、建队和舰种筛选 | 舰队卡与未编组均为 `110 × 160`，卡间距 `6`，建队按钮 `44 × 160`，筛选列宽 `66`。中间卡片横向滚动，两端固定。卡片从上往下绘制舰种、队名、舰数、吨位、海上与在港数、可选维修条目和容量条。队名最多两行。 | [DrawCard 和 DrawViewFilter](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
 | 底部命令栏 | 与舰队栏同宽，起始 `y = 826`，高 `63`。有舰队或未编组舰艇选区才绘制。命令、选区、归队坐标、反馈和修后归队开关各有自己的动态文字及状态。 | [DrawCommandConsole 和 DrawCommandButton](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
 | 左侧现役名册与建队面板 | 名册在 `(18, 332)`，尺寸 `496 × 418`，同屏四行，步距 `62`。每行有选中底色、旗舰或指挥艇标识、港口和职责列、舰况及月费。建队面板在名册右侧，宽 `317`，沿用名册高度。 | [DrawRoster、DrawRow 和 DrawCreation](../../src/StandingFleets/UI/FleetPanel.Layout.cs) |
-| 左侧命令页 | 与现役名册共用矩形。`DrawCommandPage` 绘制标题、范围、信息栏和底部按钮，正文为 `476 × 266`。移动画批次表，智能归港画港口和分配详情，职责总览按特遣舰队或港口分组。职责展开箭头目前由两条细线拼出。 | [通用命令页](../../src/StandingFleets/UI/FleetPanel.Commands.cs) · [移动](../../src/StandingFleets/UI/FleetPanel.Movement.cs) · [归港结果](../../src/StandingFleets/UI/FleetPanel.SplitReturnPreview.cs) · [职责总览](../../src/StandingFleets/UI/FleetPanel.RoleOverview.cs) · [职责确认](../../src/StandingFleets/UI/FleetPanel.Roles.cs) |
+| 左侧命令页 | 与现役名册共用矩形。`DrawCommandPage` 绘制标题、范围、信息栏和底部按钮，正文为 `476 × 266`。移动画批次表，智能归港画港口和分配详情，职责总览按特遣舰队或港口分组。职责展开箭头支持主题图标，默认由两条细线拼出。 | [通用命令页](../../src/StandingFleets/UI/FleetPanel.Commands.cs) · [移动](../../src/StandingFleets/UI/FleetPanel.Movement.cs) · [归港结果](../../src/StandingFleets/UI/FleetPanel.SplitReturnPreview.cs) · [职责总览](../../src/StandingFleets/UI/FleetPanel.RoleOverview.cs) · [职责确认](../../src/StandingFleets/UI/FleetPanel.Roles.cs) |
 | 右侧在建舰 | 入口随原版国情面板定位，高 `24–36`。名册位于国情面板左侧，宽 `300–458`，高 `500`。舰船行步距 `65`，另有搜索、筛选、状态、完工港和底部按钮。 | [Measure、Render 和 DrawRows](../../src/Construction/ConstructionPanel.Layout.cs) |
 | 详情、管理窗口与拖动预览 | 双侧舰艇详情高 `130`、宽 `232–272`，位置取决于两侧剩余空间。弹出管理、重命名和报废复核页继续用面板底框和按钮。独立拖动预览尺寸 `300 × 64`，始终跟着鼠标并位于现役画布最上方。 | [舰艇详情](../../src/Map/RosterVesselDetails.cs) · [舰队管理](../../src/StandingFleets/UI/FleetPanel.Management.cs) · [在建舰操作](../../src/Construction/ConstructionPanel.Actions.cs) · [拖动预览](../../src/StandingFleets/UI/FleetPanelSurface.cs) |
 
@@ -41,9 +45,9 @@ flowchart LR
 
 | 要替换的视觉元素 | 当前实现与适用范围 |
 | --- | --- |
-| 面板底框 | `Frame` 先画 `Line` 矩形，再画内缩一单位的 `Panel`。换这里会影响两边名册、命令页、详情和多种弹窗。舰队栏另叠有水面青绿、潜艇蓝紫的底色。 |
-| 按钮 | 通用 `ButtonFace` 按 `active`、`enabled` 和 `danger` 选择描边与底色。底部三条命令由 `DrawCommandButton` 单独绘制主副标题。舰种筛选、建队、卡片拖放高亮也各有独立绘制分支。 |
-| 字体与状态图标 | TMP 复用战役 HUD 或已加载的字库。舰种符号、`+`、`×` 等目前是文本，职责展开箭头与地图范围是线段。舰名、状态和数值继续由现有文本层处理，图标可单独使用 `Image`。 |
+| 面板底框 | 通用 `Frame` 按调用方指定的 ID 分别查找底纹和边框。默认绘制由外层描边与内缩一单位的填充组成，自定义边框叠在填充上方。舰队栏另画舰种模式色条。 |
+| 按钮 | 通用 `ButtonFace` 按 `active`、`enabled` 和 `danger` 选择状态，底部命令按钮由 `DrawCommandButton` 单独绘制。舰种筛选、建队和卡片拖放反馈有独立的绘制分支。 |
+| 字体与状态图标 | TMP 复用战役 HUD 或已加载的字库，绘制舰名、状态、数值和按钮文字。职责展开箭头在有对应贴图时使用等比 `Image`，地图范围和默认箭头用线段绘制。 |
 | 滚动条、容量条和插入线 | `PanelScroll` 根据内容范围计算滑块，名册绘制轨道与滑块。容量条和插入线由几何矩形绘制，长度或位置跟随数据与拖动。 |
 
 通用绘制、舰队卡与命令栏的状态绘制、滚动几何分别由下列模块负责。 [MapPanelSurface](../../src/Map/MapPanelSurface.cs) · [FleetPanel.Dock](../../src/StandingFleets/UI/FleetPanel.Dock.cs) · [PanelScroll](../../src/Map/PanelScroll.cs)
@@ -59,20 +63,66 @@ flowchart LR
 
 ## 图片接入方案
 
-首批素材按用途拆分，便于根据现有矩形复用。透明 PNG 可保留边缘留白，尺寸可提交两倍参考分辨率。背景由程序按目标面积缩放，名称、数值和按钮说明仍使用语言与状态数据。
+### 安装和试用素材
 
-| 素材 | 交付规格 | 第一处接入位置 |
+1. 复制示例主题文件夹到游戏的 `Mods/CampaignFleetManagement/Themes/`，保留 `<主题名>/theme.json` 和 PNG。文件夹名就是标题页面显示和保存的主题标识。 [示例主题清单](../../examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/theme.json)
+2. 在标题主菜单页面右下角打开「舰队界面主题」，选择主题并等状态显示「已应用」，再进入或继续战役。打开选择器时会重新扫描含 `theme.json` 的主题目录。
+3. 调整 PNG 或清单后，从战役返回标题页面，打开选择器并点「重新加载当前主题」，再在同一游戏进程中继续战役。选「默认外观」可以对照程序色块和线条。
+
+### 清单和导出规格
+
+把 PNG 导出到主题目录内，可以放在子目录。使用透明通道处理边角和图标轮廓，按最终显示颜色出图。程序仍绘制文字、数值和状态提示，给这些内容留出对比清晰的区域。
+
+| 字段 | 约定 |
+| --- | --- |
+| `schemaVersion` | 当前为整数 `1`。 |
+| `assets` | 对象，键用下表中的完整 ID，区分大小写。只填写需要替换的项。未知 ID 会被忽略。 |
+| `file` | 主题目录内 PNG 的相对路径，例如 `frames/brass-frame.png`。使用普通文件和目录。 |
+| `scale` | 整数 `1` 或 `2`，默认 `1`。用于换算九宫边距。 |
+| `borderPx` | 四边的源图像素数，键为 `left`、`right`、`top`、`bottom`。填写时四项均为非负整数，两侧之和须小于源图对应尺寸。 |
+
+外框和按钮底需要非零九宫边距。外框只绘制周边，按钮底同时绘制中心。背景有非零边距时用九宫拉伸，其他背景铺满目标矩形。职责图标省略 `borderPx` 即可等比居中。在两倍素材上填入 `16` 像素的左边距，对应参考画布上的 `8` 单位。
+
+单张 PNG 的宽高各为 `1–4096` 像素，文件上限 `16 MiB`。单套主题的贴图像素预算为 `16,777,216`，每个加载成功的 ID 分别计入预算。清单文件上限为 `256 KiB`。 [清单与尺寸校验](../../src/Themes/ThemeAsset.cs) · [贴图像素预算](../../src/Themes/ThemeLibrary.cs)
+
+下面的清单使用示例主题里的 `brass-frame.png`，单独替换舰队卡的普通边框。
+
+```json
+{
+  "schemaVersion": 1,
+  "assets": {
+    "fleet.card.border.normal": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    }
+  }
+}
+```
+
+### 贴图 ID 与绘制位置
+
+花括号内每个值代表独立 ID。例如 `button.command.{normal,disabled}` 表示 `button.command.normal` 和 `button.command.disabled`。尺寸以 `1920 × 1080` 参考画布为准。
+
+| 用途 | ID | 参考尺寸与绘制位置 |
 | --- | --- | --- |
-| 通用面板框与底纹 | 分别提供可九宫切片的边框和底纹。标明四边需要保留的像素宽度，长边和中心预留可拉伸区域。 | `MapPanelSurface.Frame`。舰队栏整条底框可以在 `DrawDock` 单独指定同系列素材。 |
-| 舰队卡底与边框 | 按 `110 × 160` 参考比例。准备普通、选中、可接收拖放、拒绝拖放的可区分样式，或用一张通用底配状态描边。 | `DrawCard`。水面和潜艇可继续沿用青绿与蓝紫状态色。 |
-| 按钮底与小图标 | 按钮底适配宽高变化，并标注普通、激活、禁用、警告配色。狭窄的建队按钮和小图标各自交付。 | `ButtonFace`、`DrawCommandButton`、`DrawViewFilter`、建队按钮和展开箭头。 |
-| 轨道、滑块与容量填充 | 短轴保留清楚的轮廓，长轴支持延伸。容量条按占用动态改变长度。 | 左右名册的滚动条绘制与 `DrawCapacityFill`。 |
-| 港旗附加标记 | 单独的高辨识度小图标。以 `9 × 9` 原版局部矩形预览缩放效果。 | `MapPortMarkers.Show`。挂点、缩放与原版港口按钮保持一致。 |
+| 舰队卡和未编组卡 | `fleet.card.background`、`fleet.card.border.{normal,selected,drop-allowed,drop-denied}` | 完整卡面 `110 × 160`。两类卡共用背景，拖放反馈优先于选中。 [DrawCard](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
+| 现役名册 | `roster.in-service.{background,border}` | 名册外框 `496 × 418`。 [DrawRoster](../../src/StandingFleets/UI/FleetPanel.Layout.cs) |
+| 在建名册 | `roster.construction.{background,border}` | 名册外框宽 `300–458`、高 `500`。 [Render](../../src/Construction/ConstructionPanel.Layout.cs) |
+| 舰队栏与命令栏 | `fleet.dock.{background,border}`、`command.bar.{background,border}` | 宽度随底部可用空间变化，高度分别为 `178` 和 `63`。 [DrawDock 和 DrawCommandConsole](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
+| 通用按钮 | `button.common.{normal,active,disabled,danger}` | 尺寸由调用方决定。状态优先级为激活、禁用、危险、普通。 [ButtonFace](../../src/Map/MapPanelSurface.cs) |
+| 底部命令按钮 | `button.command.{normal,active,disabled,warning}` | 高 `53`、宽度可变。状态优先级为激活、禁用、警告、普通，主副标题单独绘制。 [DrawCommandButton](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
+| 职责展开图标 | `icon.role.{collapsed,expanded}` | `12 × 12`，沿用现有展开按钮的命中范围。 [DrawRoleChevron](../../src/StandingFleets/UI/FleetPanel.RoleOverview.cs) |
 
-代码接入时可沿用 `Tile.Background` 的 `Image`，让绘制调用传入可选 `Sprite`。固定角部用带 `border` 的 Sprite 与 `Image.Type.Sliced`，图标按需要保留宽高比。现有颜色仍可给中性素材着色，已有完整配色的图片可使用白色着色以保持原色。每次复用 `Tile` 时按当次绘制重新设置 `sprite`、`type`、颜色和射线状态。这样同一槽位在舰队卡、线段和纯色背景之间切换时会回到正确的样式。
+### 回退和检查
 
-纹理解码和 Sprite 创建适合放在独立的共享缓存中，由主题首次加载或资源刷新触发。画布重排只取缓存引用，释放由 Mod 创建的资源时同步处理主题和画布生命周期。本机开发用的 IL2CPP 互操作程序集包含 `ImageConversion.LoadImage` 和 `Sprite.Create`。采用 PNG 解码时，项目需要引用目标游戏构建的 `UnityEngine.ImageConversionModule` 并核对其签名。 [构建引用](../../CampaignFleetManagement.csproj)
+- 缺少某个 ID 时使用该状态的内置样式。仅提供普通按钮贴图时，禁用状态仍使用内置样式。已声明的文件无法读取、PNG 损坏或边距无效时，日志会以 `skipped '<ID>'` 标明原因，其余可用的素材继续应用。
+- 清单无法读取、JSON 无效、版本不受支持或已知 ID 重复时，本次切换失败并保留当前主题。启动时已保存的主题加载失败则使用默认外观。应用成功后可在 `MelonLoader/Latest.log` 找到 `Fleet theme applied`，记录包含加载与跳过数量。
+- 在窄画面检查九宫边角、舰队卡半张可见时的裁切、两侧名册标题的可读性和命令栏的长短按钮。用完整主题和只包含一个 ID 的主题检查普通、选中、禁用、拖放接受与拒绝的反馈。
+- 在隔离战役验证主题选择后无须重启即可显示，检查拖动排序、名册勾选、右键留白回退和港旗点击。实机已用 Brass and Indigo 验证标题页切换、重载、恢复默认和旧 Sprite 回收，并在同一进程载入战役确认舰队栏、命令栏和两侧名册的渲染。
 
-主题 ID、目录结构和标题主菜单切换流程见[界面贴图主题规划](../planned/ui-texture-themes.md)。
+### 接入代码
 
-接入首套素材后可依次查看三种舰种模式、窄宽度卡片裁切、命令栏按需显示、左右详情窗并列和智能归港港旗。对照短中文名、长外文名、禁用与超额样式，再检查拖动编队、右键留白和缩放海图时的输入。
+`ThemeAsset` 定义可用的 ID 及其类型。`ThemeLibrary` 在 Unity 主线程每帧最多解码一张 PNG，整套候选资源就绪后才替换旧主题，并通过 MelonPreferences 保存选择。缓存由 Mod 持有，主题纹理与 Sprite 在原版载入战役时跨越 `UnloadUnusedAssets`。`Mod.UpdateThemes` 发布后清除两侧绘制池中旧贴图的引用，包括隐藏的槽，再释放旧资源。 [清单与 ID](../../src/Themes/ThemeAsset.cs) · [主题缓存](../../src/Themes/ThemeLibrary.cs) · [发布与画布清理](../../src/Mod.cs)
+
+新增 ID 时同步设置资产类型和绘制调用。面板底纹与边框通过 `Frame` 选择，单个图标可用 `Theme` 查找后交给 `Draw`。绘制池复用 `Tile.Background`，按素材应用 `Image.Type.Sliced` 或 `Simple`，切换到纯色时移除旧 Sprite。文字铺在主题底纹上时使用透明文字底，保留具有独立状态含义的色块。装饰贴图关闭射线，原有布局和命中逻辑继续决定互动范围。 [画布、贴图层与复用](../../src/Map/MapPanelSurface.cs) · [构建引用](../../CampaignFleetManagement.csproj)

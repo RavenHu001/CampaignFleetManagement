@@ -24,7 +24,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 从源码构建并安装后，将[示例主题 Brass and Indigo](examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/) 文件夹复制到游戏的 `Mods/CampaignFleetManagement/Themes/` 下，使主题目录直接包含 `theme.json`。在标题主菜单页面打开「舰队界面主题」，选择 `Brass and Indigo` 后进入或继续战役，舰队栏与两侧名册即可使用靛蓝底纹和黄铜边框。选择会自动保存。
 
-选择「默认外观」可恢复内置样式。制作贴图时可保存新的 PNG 后点「重新加载当前主题」。主题格式和可替换的贴图见[界面贴图主题规划](docs/planned/ui-texture-themes.md#贴图-id-与规格)。
+选择「默认外观」可恢复内置样式。制作贴图时可保存新的 PNG 后点「重新加载当前主题」。主题格式和可替换的贴图见[开发者素材接入说明](docs/implemented/ui-rendering.md#图片接入方案)。
 
 ### 大地图常备舰队
 
