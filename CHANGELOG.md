@@ -1,5 +1,12 @@
 # 更新日志
 
+## v0.9.0（2026-12-05）
+
+- 标题主菜单新增「舰队界面主题」。可选择、重载主题或恢复默认外观，选择自动保存，进入战役即可生效。
+- 舰队卡、舰队栏、命令栏、两侧名册和按钮支持主题贴图，缺失的素材逐项使用内置样式。安装包附带靛蓝底纹与黄铜边框的 Brass and Indigo 示例主题。 [开发者素材接入说明](docs/implemented/ui-rendering.md#图片接入方案)
+
+[v0.9.0 ZIP](release/v0.9.0/CampaignFleetManagement-v0.9.0.zip) · [验收记录](docs/implemented/fleet-page-performance.md#v090-舰队界面主题验证)
+
 ## v0.8.2（2026-12-04）
 
 - 舰队「移动」选点时，海面和港旗继续用于预览目的地，舰队、海战及潜艇战斗标记的原版详情入口暂停。按下后退出命令时，拦截持续到同一次松手结束。[移动选点](docs/implemented/fleet-command-dock.md#命令范围和选点流程)

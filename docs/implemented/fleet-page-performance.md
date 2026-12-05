@@ -287,3 +287,14 @@ Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.8.2.
 | --- | --- |
 | [v0.8.2 安装包](../../release/v0.8.2/CampaignFleetManagement-v0.8.2.zip) | `8B3846376B4B7FBB7838D6F13E2ADF5A62C73FFADF6ACE57C178CA81641B2FA8` |
 | 包内 `CampaignFleetManagement.dll` | `797EBB5565892027CE69F4E196359DE2910DCEE41ABB4517EFAB9238E59AD948` |
+
+#### v0.9.0 舰队界面主题验证
+
+隔离副本从 ZIP 安装 DLL 和 Brass and Indigo 主题。在标题页面选择、重载、恢复默认再重新选择主题，核对选择已保存、旧 Sprite 已回收。在同一个游戏进程中载入战役，确认舰队卡、舰队栏、命令栏和两侧名册均使用包内贴图。正式存档、设置和已安装 Mod DLL 的哈希在验证前后一致。 [主题素材接入](ui-rendering.md#图片接入方案)
+
+Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.9.0.0`，MelonLoader 日志显示 `Campaign Fleet Management v0.9.0`。ZIP 的 CRC 校验通过。包内 DLL 与 Release 构建及隔离副本所装的 DLL 逐字节一致，主题清单、PNG 和中文使用说明也与仓库文件逐字节一致。 [使用说明](../../release/v0.9.0/使用说明.txt)
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v0.9.0 安装包](../../release/v0.9.0/CampaignFleetManagement-v0.9.0.zip) | `4B352706652CCEB5D0ABC81CBE6AD8FF13177C795C9563A0ABCE154CB77A84AB` |
+| 包内 `Mods/CampaignFleetManagement.dll` | `6DCF7332CDEA50E4584A7C5B3B212807FDDA6FC6974761E9C96F268D783974EA` |
