@@ -71,6 +71,8 @@ flowchart LR
 
 代码接入时可沿用 `Tile.Background` 的 `Image`，让绘制调用传入可选 `Sprite`。固定角部用带 `border` 的 Sprite 与 `Image.Type.Sliced`，图标按需要保留宽高比。现有颜色仍可给中性素材着色，已有完整配色的图片可使用白色着色以保持原色。每次复用 `Tile` 时按当次绘制重新设置 `sprite`、`type`、颜色和射线状态。这样同一槽位在舰队卡、线段和纯色背景之间切换时会回到正确的样式。
 
-纹理解码和 Sprite 创建适合放在独立的共享缓存中，由主题首次加载或资源刷新触发。画布重排只取缓存引用，释放由 Mod 创建的资源时同步处理主题和画布生命周期。当前发行包提供 DLL 和说明，接入时可确定外部素材目录或内嵌资源，并让缺图的控件沿用现有纯色样式。本机开发用的 IL2CPP 互操作程序集包含 `ImageConversion.LoadImage` 和 `Sprite.Create`。采用 PNG 解码时，项目需要引用目标游戏构建的 `UnityEngine.ImageConversionModule` 并核对其签名。 [构建引用](../../CampaignFleetManagement.csproj) · [v0.8.0 安装包](../../release/v0.8.0/CampaignFleetManagement-v0.8.0.zip)
+纹理解码和 Sprite 创建适合放在独立的共享缓存中，由主题首次加载或资源刷新触发。画布重排只取缓存引用，释放由 Mod 创建的资源时同步处理主题和画布生命周期。本机开发用的 IL2CPP 互操作程序集包含 `ImageConversion.LoadImage` 和 `Sprite.Create`。采用 PNG 解码时，项目需要引用目标游戏构建的 `UnityEngine.ImageConversionModule` 并核对其签名。 [构建引用](../../CampaignFleetManagement.csproj)
+
+主题 ID、目录结构和标题主菜单切换流程见[界面贴图主题规划](../planned/ui-texture-themes.md)。
 
 接入首套素材后可依次查看三种舰种模式、窄宽度卡片裁切、命令栏按需显示、左右详情窗并列和智能归港港旗。对照短中文名、长外文名、禁用与超额样式，再检查拖动编队、右键留白和缩放海图时的输入。
