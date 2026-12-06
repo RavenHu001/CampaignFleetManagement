@@ -1,6 +1,6 @@
 # 界面贴图主题规划
 
-为 CampaignFleetManagement 的舰队卡、舰队栏、现役与在建名册、命令栏和按钮提供稳定的贴图接口。主题可以只替换一个视觉元素，其余各项使用游戏当前的 Mod 默认样式。文字、状态判定、布局和点击区域继续由现有界面控制。
+v0.9.0 已支持舰队卡、舰队栏、现役与在建名册的框体、命令栏、按钮和职责展开图标。下一轮补齐七类素材槽位，包括信息格、两类浮窗、卡片贴角、加号卡、舰艇行和目的地徽章。主题可以只替换一个视觉元素，其余各项使用内置样式。文字、状态判定、布局和点击区域继续由程序控制。 [首版实装接口](../implemented/ui-rendering.md#图片接入方案)
 
 ## 标题主菜单页面
 
@@ -30,7 +30,7 @@ Mods/
 
 ## 贴图 ID 与规格
 
-尺寸以现有 `1920 × 1080` 参考画布为基准，宽高可随运行时布局变化。花括号表示一组独立 ID，例如 `button.common.normal` 和 `button.common.disabled`。每个 ID 可独立提供或省略。
+下表为 v0.9.0 已实装的槽位。尺寸以现有 `1920 × 1080` 参考画布为基准，宽高可随运行时布局变化。花括号表示一组独立 ID，例如 `button.common.normal` 和 `button.common.disabled`。每个 ID 可独立提供或省略。
 
 | 用途 | 贴图 ID | 规格 |
 | --- | --- | --- |
@@ -67,14 +67,46 @@ Mods/
 - 在 `MapPanelSurface.Draw` 复用 `Tile.Background`，按本次绘制重新设置 Sprite、绘制类型、等比和中心填充参数、颜色与射线状态。纯色绘制清除旧 Sprite。共用的 `Frame` 由调用方指定贴图用途。
 - 舰队卡和命令按钮的实色文字底会盖住整张贴图。接入时先画底纹再叠边框，跟随底纹的文字层用透明底，维修、港口状态和警告等有独立含义的色块继续单独绘制。状态分支沿用原绘制逻辑，卡片拖放反馈优先于选中，命令按钮沿用原来的可点击条件。
 - 新增装饰图层关闭射线。横向滚动仍按完整卡片矩形绘制，由现有视口裁切，命中只登记露出的部分。水面和潜艇的程序状态色与舰队栏主题底纹一同检查，区分模式的色条仍由程序绘制。
-- 主题列表只读取目录和清单。加载时先在独立缓存中准备候选主题，文件读取和清单解析可在后台进行，Unity 纹理解码、Sprite 创建和销毁在主线程执行。项目需要引用游戏对应的 `UnityEngine.ImageConversionModule`。九宫边距用带 `border` 的 `Sprite.Create`，像素密度按素材倍率和画布参考像素密度换算。
+- 标题页打开主题列表时扫描含 `theme.json` 的目录。选中后才解析清单并准备候选缓存，主线程每帧最多解码一张 PNG。项目引用游戏对应的 `UnityEngine.ImageConversionModule`。九宫边距用带 `border` 的 `Sprite.Create`，像素密度按素材倍率和画布参考像素密度换算。
 - 候选主题准备完成后统一发布给两侧面板，再通过 MelonPreferences 保存选择。缓存由 Mod 持有，可随主菜单进入战役。重绘只读取缓存，隐藏和复用槽也清除旧引用后才销毁旧 Sprite 与纹理。主题加载失败时继续使用原缓存。
 
 [现有图片接入方案](../implemented/ui-rendering.md#图片接入方案) · [画布与绘制池](../../src/Map/MapPanelSurface.cs) · [舰队栏与命令按钮](../../src/StandingFleets/UI/FleetPanel.Dock.cs) · [Mod 更新与卸载](../../src/Mod.cs)
 
-## 开发顺序与验收
+## 下一轮拟新增的素材槽位
 
-1. 用一张边框和一张图标验证 PNG 加载、切片、逐项回退和共享缓存，再接入表中的贴图 ID。
-2. 在标题主菜单验证安装后重新扫描、切换、恢复默认、覆盖 PNG 后重新加载和跨次启动记住选择。反复进入和退出战役后，主菜单入口仍只有一个，从主菜单返回战役时，两侧画布使用同一主题。
-3. 在隔离战役中对照默认、部分、完整和含坏图的主题。检查窄窗口下的卡片裁切、长舰名、舰种模式和命令按钮状态。回归拖动排序、转编、名册勾选、搜索框输入、右键回退和港旗点击。
-4. 连续切换并重载主题，核对未使用的纹理和 Sprite 能够回收。长时间滚动与切页时，解码和创建计数不随画布重绘增加。
+| 素材 | 拟新增 ID | 接入位置与规格 |
+| --- | --- | --- |
+| 信息格 `info_bg` | `command.info.background.{normal,warning}` | 共用于底栏的归队点、范围、反馈和左侧命令页的紧凑字段。格高约 `24–26`，宽度可变。覆盖 `DrawStatus` 和 `DrawReturnTarget` 两条路径，标题、地名、坐标和点击定位由程序处理。 [底部命令栏](../../src/StandingFleets/UI/FleetPanel.Dock.cs) · [左侧命令页](../../src/StandingFleets/UI/FleetPanel.Commands.cs) |
+| 详情窗 B `detail_bg` | `roster.detail.{background,border,portrait}` | 两侧共用 `RosterVesselDetails.Draw`。窗口宽 `232–272`、高 `130`，底纹、边框和立绘可分开提供。保留双窗避让、关闭按钮和费用提示的位置。 [详情窗](../../src/Map/RosterVesselDetails.cs) |
+| 建队浮层 F `creation_bg` | `fleet.creation.{background,border,portrait}` | 参考 `317 × 418`，在 `DrawCreation` 中画底纹及等比立绘。名称输入框、已选舰艇列表及确认按钮使用现有位置。 [建队浮层](../../src/StandingFleets/UI/FleetPanel.Layout.cs) |
+| 卡片贴角立绘 C | `fleet.card.portrait` | 在 `110 × 160` 的舰队卡及未编组卡内等比叠图，按完整卡片矩形定位并跟随现有滚动视口裁切。依据实机效果确定贴角和最大显示尺寸，给队名、维修提示和容量信息留出清晰区域。 [舰队卡](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
+| 加号卡 `add_card` | `button.create-fleet.{normal,active,drop-allowed,drop-denied}` | 参考 `44 × 160`。底图九宫切片，拖放状态优先于建队打开状态，由程序绘制 `+`。沿用现有加号卡的点击与拖放条件。 [加号卡](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
+| 舰艇行 `row_bg` | `roster.row.background.{normal,selected}` | 两侧名册共用，现役行高 `59`、在建行高 `61`，宽度随面板及滚动条变化。整行铺底后再画状态条、舰名、港口和进度。 [现役行](../../src/StandingFleets/UI/FleetPanel.Layout.cs) · [在建行](../../src/Construction/ConstructionPanel.Layout.cs) |
+| 目的地徽章 `marker_badge` | `icon.map.destination` | 移动目标与智能归港中心共用 `22 × 22` 的等比徽章。沿用两条路径的投影和环绕规则。缺图时显示现有 `+` 标记。 [移动目标](../../src/StandingFleets/UI/FleetPanel.Movement.cs) · [归港中心](../../src/StandingFleets/UI/FleetPanel.SplitReturn.cs) |
+
+### 分层与回退
+
+- 继续用 `schemaVersion: 1` 和现有 PNG 规格登记可选 ID，示例主题随实现更新。底纹可拉伸或九宫切片，边框与加号卡底采用九宫切片，立绘和徽章采用等比显示的透明 PNG。
+- 绘制顺序为底纹、立绘、边框及状态提示、文字。B 和 F 可以使用独立立绘，也可以把立绘预合成到背景里。只有对应底纹或立绘实际加载时，随底纹的标签才改用透明底。维修、旗舰、港口和警告等状态色块继续单独绘制。新增装饰层关闭射线。
+- 缺图或坏图时，按槽位及当前状态分别回退。只有普通舰艇行贴图时，选中行仍显示内置高亮。只有卡片立绘时，卡底和边框独立选择主题或内置样式。底栏归队点从空值变为实际坐标时，共用同一套信息格底纹。
+
+### 开发与验收
+
+1. 先接信息格、详情窗与建队浮层的底纹和外框，再接舰艇行与加号卡的状态，最后核定立绘和徽章的实际位置。各行、各窗继续复用现有绘制入口。
+2. 用默认外观、只提供部分素材、七项齐全和单张坏图四种组合对照。检查有无归队点、普通与警告格、两侧详情并列、普通与选中行，以及加号卡拖放接受和拒绝状态。
+3. 在隔离战役测试横向裁掉半张舰队卡、长舰名、左右侧窗空间不足、输入名称和退回弹窗。徽章随海图缩放及定位更新，覆盖港旗时港旗仍可点击。
+4. 从标题页重载主题并在同一进程继续战役，核对默认外观恢复、旧贴图释放和画布重绘期间的资源复用。
+
+## 可继续接入美化素材的部件
+
+左侧命令页、舰队栏的舰种筛选和常用弹窗在操作时面积较大，容易和已换图的框体形成明显的样式差异。统计卡、滚动控件和地图提示则各有独立的绘制状态，可以按用途追加素材。
+
+| 区域 | 可接入的素材与绘制入口 |
+| --- | --- |
+| 左侧命令页及结果区 | `DrawCommandPage` 的底纹、边框和空状态提示，`DrawCommandMetric` 的统计卡底，以及移动批次、归港港口和逐舰明细的表头和行底。职责总览的分组标题及成员行也有独立色块。统计卡的选中与警告可单独设计。 [命令页和统计卡](../../src/StandingFleets/UI/FleetPanel.Commands.cs) · [移动批次](../../src/StandingFleets/UI/FleetPanel.Movement.cs) · [归港表格](../../src/StandingFleets/UI/FleetPanel.SplitReturnPreview.cs) · [职责总览](../../src/StandingFleets/UI/FleetPanel.RoleOverview.cs) |
+| 筛选、菜单和提示框 | 舰队栏「全部／水面／潜艇」筛选的普通与激活底图，舰种、港口和排序菜单的底纹与边框，舰艇／舰队右键菜单、重命名、报废复核与悬停提示的框体。多处可共享九宫边框，菜单条目可继续用通用按钮。 [舰种筛选和悬停提示](../../src/StandingFleets/UI/FleetPanel.Dock.cs) · [港口菜单](../../src/Map/RosterPortFilter.cs) · [舰队管理](../../src/StandingFleets/UI/FleetPanel.Management.cs) · [重命名框](../../src/Map/MapPanelSurface.cs) |
+| 输入和辅助图标 | 搜索框、重命名框和建队名称框的底图，舰种符号、关闭与移除符号、加号卡的独立 `+` 图标。旗舰／指挥艇的徽记、维修角章、在港／海上状态底和名册汇总条也可独立美化，舰名、数量和状态文字由程序继续提供。 [输入控件](../../src/Map/MapPanelSurface.cs) · [舰艇行徽记](../../src/StandingFleets/UI/FleetPanel.Layout.cs) · [舰队卡和名册汇总](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
+| 滚动、占用和拖放反馈 | 横竖滚动条轨道与滑块、舰队编制和归港港容的占用轨道与填充、舰队排序插入线，以及跟随鼠标的 `300 × 64` 拖动预览及状态条。程序按数据计算长度和插入位置，素材只改变外观。 [现役与舰队栏滚动](../../src/StandingFleets/UI/FleetPanel.Scroll.cs) · [在建滚动](../../src/Construction/ConstructionPanel.Layout.cs) · [港容条](../../src/StandingFleets/UI/FleetPanel.SplitReturnPreview.cs) · [拖动预览](../../src/StandingFleets/UI/FleetPanelSurface.cs) |
+| 地图标记和原版窗口选港 | 港旗旁的候选港菱形、归港的分配标签与悬停提示底、选港提示条，以及原版窗口内由 Mod 创建的「在地图上选」按钮。范围环可使用线段纹样，圆形投影和地图环绕继续由程序计算。候选菱形挂在港旗或港口按钮上，点击仍交给下方原版控件。 [候选港标记](../../src/Map/MapPortMarkers.cs) · [归港地图叠层](../../src/StandingFleets/UI/FleetPanel.SplitReturn.cs) · [选港按钮和提示](../../src/PortSelection/PortPickerUi.cs) |
+
+输入框、拖动预览、候选港和原版窗口选港入口使用独立的 `Image` 节点。接入这些部件时应在各自的生命周期恢复默认图形并清除 Sprite 引用，再释放主题资源。输入框外观随现有节点更新，输入焦点与光标由原控件维护。标题主菜单的主题选择器使用内置样式，提供固定的主题切换和恢复入口。 [输入和绘制池](../../src/Map/MapPanelSurface.cs) · [主题选择器](../../src/Themes/ThemeMenu.cs)
