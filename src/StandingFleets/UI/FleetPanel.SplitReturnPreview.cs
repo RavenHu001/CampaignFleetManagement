@@ -119,7 +119,7 @@ internal sealed partial class FleetPanel
         }
         if (SplitPortVisible == 0) return;
         var bounds = SplitTableBounds;
-        ui.Frame(bounds);
+        ui.Frame(bounds, "command.result");
         var table = Inset(bounds, 3);
 
         var scrollBounds = new Rect(table.xMax - 13, table.y + SplitTableHeader, 12, SplitPortVisible * SplitPortRowHeight);
@@ -132,7 +132,7 @@ internal sealed partial class FleetPanel
         float capacityColumn = table.x + table.width * .57f;
         const float rowControl = 28, margin = 10;
         var header = new Rect(table.x, table.y, table.width, SplitTableHeader - 1);
-        ui.Draw(header, ControlFill);
+        ui.DrawSkin(header, ControlFill, "command.table.header");
         ui.Draw(new Rect(table.x + margin, header.y, fleetColumn - table.x - margin, header.height), Color.clear, "港口", 14, ink: Muted);
         ui.Draw(new Rect(fleetColumn, header.y, capacityColumn - fleetColumn - margin, header.height), Color.clear, "本队停泊", 14, ink: Muted, right: true);
         ui.Draw(new Rect(capacityColumn, header.y, table.xMax - capacityColumn - rowControl, header.height), Color.clear,
@@ -142,7 +142,7 @@ internal sealed partial class FleetPanel
             var port = _splitAssigned[_splitPortOffset + i];
             bool over = port.Balance < 0;
             var line = new Rect(table.x, table.y + SplitTableHeader + i * SplitPortRowHeight, table.width, SplitPortRowHeight - 2);
-            ui.Draw(line, Cell);
+            ui.DrawSkin(line, Cell, "command.table.row");
             bool center = port.Load.Id == _destination?.PortId;
             string name = DestinationName(port.Destination) + (center ? " · 中心港" : "");
             var nameBounds = new Rect(line.x + margin, line.y, fleetColumn - line.x - margin, line.height);
@@ -155,10 +155,11 @@ internal sealed partial class FleetPanel
             ui.Draw(usage, Color.clear, usageLabel, 14, ink: over ? Officer : Ink, raycast: false, right: true);
             if (over) AddTooltip(usage, $"{usageLabel} · 超载 {-port.Balance:N0} 吨");
             var bar = new Rect(usage.x + 5, line.yMax - 6, usage.width - 9, 3);
-            ui.Draw(bar, Line, raycast: false);
+            ui.DrawSkin(bar, Line, "bar.capacity.track", raycast: false);
             double fraction = port.Load.Capacity > 0 ? port.ExpectedOccupancy / port.Load.Capacity : over ? 1 : 0;
             if (fraction > 0)
-                ui.Draw(new Rect(bar.x, bar.y, bar.width * (float)Math.Min(fraction, 1), bar.height), over ? Officer : Accent, raycast: false);
+                ui.DrawSkin(new Rect(bar.x, bar.y, bar.width * (float)Math.Min(fraction, 1), bar.height), over ? Officer : Accent,
+                    over ? "bar.capacity.fill.warning" : "bar.capacity.fill.normal", raycast: false);
             ui.Draw(new Rect(line.xMax - rowControl, line.y, rowControl, line.height), Color.clear,
                 "›", 19, true, ink: Muted, raycast: false);
             _hits.Add(new Hit(line, Area.Control, port.Load.Id, () => SelectSplitDetails(SplitDetailView.Port, port)));
@@ -167,7 +168,7 @@ internal sealed partial class FleetPanel
 
     private void DrawSplitDetails(FleetPanelSurface ui, Rect bounds)
     {
-        ui.Frame(bounds);
+        var fill = ui.Frame(bounds, "command.result") ? Color.clear : Panel;
         const float headerHeight = 25, shipRowHeight = 22;
         var content = Inset(bounds, 5);
         var port = _splitDetailPort;
@@ -177,7 +178,11 @@ internal sealed partial class FleetPanel
             SplitDetailView.Waiting => "待执行舰艇",
             _ => "未安排舰艇"
         };
-        ui.Draw(new Rect(content.x + 3, content.y, content.width - 84, headerHeight), Panel, title, 16, bold: true, maxLines: 1);
+        var header = Theme("command.table.header");
+        if (header.HasValue)
+            ui.Draw(new Rect(content.x, content.y, content.width, headerHeight - 1), Color.white, graphic: header);
+        ui.Draw(new Rect(content.x + 3, content.y, content.width - 84, headerHeight),
+            header.HasValue ? Color.clear : fill, title, 16, bold: true, maxLines: 1);
         Control(new Rect(content.xMax - 76, content.y, 76, 24), "返回港口", BackToSplitPorts);
         float y = content.y + headerHeight;
         float width = content.width - (_splitVessels.Length > SplitVesselVisible ? 16 : 0);
@@ -185,7 +190,7 @@ internal sealed partial class FleetPanel
         {
             var vessel = _splitVessels[_splitVesselOffset + i];
             var line = new Rect(content.x, y + i * shipRowHeight, width, shipRowHeight - 3);
-            ui.Draw(line, Cell);
+            ui.DrawSkin(line, Cell, "command.table.row");
             float nameWidth = line.width * (port == null ? .43f : .48f);
             float statusWidth = line.width * (port == null ? .57f : .29f);
             ui.Draw(new Rect(line.x + 3, line.y, nameWidth - 3, line.height), Color.clear, vessel.Name, 14, raycast: false);
@@ -201,9 +206,9 @@ internal sealed partial class FleetPanel
         var load = port.Load;
         float foot = content.yMax - 41, half = content.width * .5f;
         ui.Draw(new Rect(content.x, foot, content.width, 1), Line, raycast: false);
-        ui.Draw(new Rect(content.x, foot + 2, half, 19), Panel, $"在港 {load.Docked:N0} 吨", 13, ink: Muted);
-        ui.Draw(new Rect(content.x + half, foot + 2, half, 19), Panel, $"在途 {port.RemainingInbound:N0} 吨", 13, ink: Muted);
-        ui.Draw(new Rect(content.x, foot + 21, half, 19), Panel, $"已预留 {port.RemainingReserved:N0} 吨", 13, ink: Muted);
-        ui.Draw(new Rect(content.x + half, foot + 21, half, 19), Panel, $"本次新增 {port.Added:N0} 吨", 13, ink: Accent);
+        ui.Draw(new Rect(content.x, foot + 2, half, 19), fill, $"在港 {load.Docked:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x + half, foot + 2, half, 19), fill, $"在途 {port.RemainingInbound:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x, foot + 21, half, 19), fill, $"已预留 {port.RemainingReserved:N0} 吨", 13, ink: Muted);
+        ui.Draw(new Rect(content.x + half, foot + 21, half, 19), fill, $"本次新增 {port.Added:N0} 吨", 13, ink: Accent);
     }
 }

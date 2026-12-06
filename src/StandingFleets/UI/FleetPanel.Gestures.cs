@@ -442,9 +442,9 @@ internal sealed partial class FleetPanel
         // 透明射线层阻止菜单外第一次点击激活下层的 TMP 输入框。手势层同样消费这一按键。
         var ui = _surface!;
         ui.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        ui.Frame(box);
+        var fill = ui.Frame(box, "panel.menu") ? Color.clear : Panel;
         _hits.Add(new Hit(box, Area.Control, null, null));
-        ui.Draw(new Rect(box.x+4, box.y+2, box.width-8, 32), Panel, menu.Title, 17);
+        ui.Draw(new Rect(box.x+4, box.y+2, box.width-8, 32), fill, menu.Title, 17);
         for (int i = 0; i < menu.Items.Count; i++)
         {
             var entry = menu.Items[i];

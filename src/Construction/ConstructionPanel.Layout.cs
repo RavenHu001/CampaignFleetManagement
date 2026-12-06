@@ -97,7 +97,7 @@ internal sealed partial class ConstructionPanel
         };
         if (_scrap == null && _composition.Length > 0) title += $" · {_composition}";
         ui.Draw(new Rect(x, y + 5, closeButton.x - x - 6, 32), textFill, title, 19, bold: true, maxLines: 1);
-        Button("close", closeButton, "×", Toggle);
+        Button("close", closeButton, "×", Toggle, icon: "icon.control.close");
         if (_scrap != null)
         {
             ui.Search.gameObject.SetActive(false);
@@ -127,7 +127,7 @@ internal sealed partial class ConstructionPanel
             var close = _details.Draw(ui, bounds, detail!.Id, detail.Name, detail.Design, detail.Type,
                 detail.ActualTonnage, building: true, Pointer());
             _hits.Add(new Hit("details-panel", bounds, null));
-            Button("close-details", close, "×", _details.Disable);
+            Button("close-details", close, "×", _details.Disable, icon: "icon.control.close");
         }
         if (_typeMenu) DrawTypes(typeBounds);
         DrawVesselMenu();
@@ -210,8 +210,8 @@ internal sealed partial class ConstructionPanel
             ? Text($"{_filtered.Length}/{_fleetFilterCount} · 选 {count}", $"{_filtered.Length}/{_fleetFilterCount} · {count} sel.")
             : Text($"显示 {_filtered.Length}/{_fleetFilterCount} · 已选 {count}", $"{_filtered.Length}/{_fleetFilterCount} shown · {count} selected");
         const float narrowCountWidth = 116;
-        ui.Draw(narrow ? new Rect(x, y + 3, narrowCountWidth, 21)
-            : new Rect(x, detailsButton.y, countWidth, detailsButton.height), Panel, counts, 14);
+        ui.DrawSkin(narrow ? new Rect(x, y + 3, narrowCountWidth, 21)
+            : new Rect(x, detailsButton.y, countWidth, detailsButton.height), Panel, "roster.summary.background", counts, 14);
         float statusX = narrow ? x + narrowCountWidth + 5 : x;
         ui.Draw(new Rect(statusX, y + 3, x + width - statusX, 21), Panel, _status, 14, ink: Muted);
         Button("details", detailsButton, Text("详情", "Details"), () => _details.Toggle(hasTarget),
@@ -245,8 +245,7 @@ internal sealed partial class ConstructionPanel
         float width = Math.Min(218, _panel.width - 20);
         int commonRows = _fleetFilter == FleetViewFilter.All ? 2 : 1;
         _typesBounds = new Rect(trigger.x, trigger.yMax + 2, width, 8 + (commonRows + count) * 29);
-        _surface!.Draw(_typesBounds, Line);
-        _surface.Draw(Inset(_typesBounds, 1), Panel);
+        _surface!.Frame(_typesBounds, "panel.menu");
         _hits.Add(new Hit("type-menu", _typesBounds, null));
         void TypeButton(string type, string label, int index, float trim = 0)
         {
@@ -268,15 +267,14 @@ internal sealed partial class ConstructionPanel
 
     private void DrawScroll(PanelScroll scroll, Action<int> setOffset)
     {
-        _surface!.Draw(scroll.Bounds, Cell);
-        _surface.Draw(Inset(scroll.Thumb, 2), Muted, raycast: false);
+        _surface!.DrawScrollbar(scroll);
         _hits.Add(new Hit("scroll", scroll.Bounds, null, scroll, setOffset));
     }
 
     private void Button(string id, Rect bounds, string label, Action click, bool active = false,
-        bool enabled = true, bool danger = false)
+        bool enabled = true, bool danger = false, string? icon = null)
     {
-        _surface!.ButtonFace(bounds, label, active, enabled, danger);
+        _surface!.ButtonFace(bounds, label, active, enabled, danger, icon);
         _hits.Add(new Hit(id, bounds, enabled ? click : null));
     }
 

@@ -219,6 +219,7 @@ public sealed class Mod : MelonMod
             {
                 Construction?.InvalidateTheme();
                 StandingFleets?.InvalidateTheme();
+                Picker?.RefreshTheme();
             }
         }
         if (UnityEngine.Time.unscaledTime < _nextThemeMenuRetry) return;
@@ -268,9 +269,9 @@ public sealed class Mod : MelonMod
         StandingFleets?.Dispose();
         StandingFleets = null;
         CloseThemeMenu();
+        Picker?.Dispose();
         Themes?.Dispose();
         Themes = null;
-        Picker?.Discard();
         FleetRows?.Reset();
         SubmarineRows?.Reset();
         _cameraHarmony?.UnpatchSelf();

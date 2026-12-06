@@ -34,6 +34,7 @@ internal class MapPanelSurface
     }
     protected readonly RectTransform _root;
     private readonly TMP_FontAsset _font;
+    private readonly List<(Image Image, string Slot, Color? Fallback)> _themeImages = new();
     private readonly System.Collections.Generic.List<Tile> _tiles = new();
     private readonly Dictionary<(string Text, int Size, int Width, bool Bold, int Lines), (string Text, bool Truncated)> _fittedLabels = new();
     private int _used;
@@ -76,7 +77,7 @@ internal class MapPanelSurface
             scale.matchWidthOrHeight = .5f;
             scale.referencePixelsPerUnit = ReferencePixelsPerUnit;
             root.AddComponent<GraphicRaycaster>();
-            Search = MakeInput("ShipSearch", searchHint);
+            Search = MakeInput("ShipSearch", searchHint, "input.search.background");
         }
         catch
         {
@@ -148,11 +149,11 @@ internal class MapPanelSurface
         return label;
     }
 
-    internal TMP_InputField MakeInput(string name, string hint)
+    internal TMP_InputField MakeInput(string name, string hint, string slot)
     {
         var rect = Child(_root, name);
         var image = rect.gameObject.AddComponent<Image>();
-        image.color = new Color(.165f, .222f, .252f);
+        BindThemeImage(image, slot, new Color(.165f, .222f, .252f));
         var viewport = Child(rect, "Text Area");
         viewport.anchorMin = Vector2.zero;
         viewport.anchorMax = Vector2.one;
@@ -175,9 +176,20 @@ internal class MapPanelSurface
         return field;
     }
 
-    internal void Input(TMP_InputField field, Rect area)
+    internal void Input(TMP_InputField field, Rect area, string? slot = null)
     {
         // 输入控件始终复用。光标、中文 IME 和未结束的组合输入不受其他行刷新影响。
+        if (slot != null)
+        {
+            var image = field.targetGraphic.Cast<Image>();
+            int index = _themeImages.FindIndex(binding => binding.Image == image);
+            if (index >= 0 && _themeImages[index].Slot != slot)
+            {
+                var binding = _themeImages[index];
+                _themeImages[index] = (image, slot, binding.Fallback);
+                PaintThemeImage(image, Theme(slot), binding.Fallback);
+            }
+        }
         var rect = field.transform.Cast<RectTransform>();
         Place(rect, area);
         rect.SetAsLastSibling();
@@ -210,13 +222,13 @@ internal class MapPanelSurface
 
     // 返回底纹或立绘是否实际绘制，供调用方将随底纹变化的标签改成透明底。
     internal bool Frame(Rect bounds, string? theme = null, Color? fill = null, Color? edge = null, string borderVariant = "",
-        Rect? portraitBounds = null)
+        Rect? portraitBounds = null, bool raycast = true)
     {
         var background = theme == null ? null : Theme(theme + ".background");
         var border = theme == null ? null : Theme(theme + ".border" + borderVariant);
         bool themedFill = background.HasValue;
-        Draw(bounds, border.HasValue ? Color.clear : edge ?? Line);
-        Draw(Inset(bounds, 1), background.HasValue ? Color.white : fill ?? Panel, graphic: background);
+        Draw(bounds, border.HasValue ? Color.clear : edge ?? Line, raycast: raycast);
+        Draw(Inset(bounds, 1), background.HasValue ? Color.white : fill ?? Panel, raycast: raycast, graphic: background);
         if (theme != null && portraitBounds is { } portraitRect && Theme(theme + ".portrait") is { } portrait)
         {
             Draw(portraitRect, Color.white, raycast: false, graphic: portrait);
@@ -234,20 +246,60 @@ internal class MapPanelSurface
         return graphic.HasValue ? Color.clear : fill;
     }
 
-    internal void ButtonFace(Rect bounds, string text, bool active = false, bool enabled = true, bool danger = false)
+    internal bool DrawSkin(Rect bounds, Color fallback, string slot, string label = "", int size = 16, bool center = false,
+        Color? ink = null, bool raycast = true, bool bold = false, bool wrap = false, bool right = false, int maxLines = 0)
+    {
+        var graphic = Theme(slot);
+        return Draw(bounds, graphic.HasValue ? Color.white : fallback, label, size, center, ink, raycast,
+            bold, wrap, right, maxLines, graphic);
+    }
+
+    internal bool DrawIcon(Rect bounds, string slot, Color? tint = null)
+    {
+        if (Theme(slot) is not { } graphic) return false;
+        Draw(bounds, tint ?? Color.white, raycast: false, graphic: graphic);
+        return true;
+    }
+
+    internal void DrawIconLabel(Rect bounds, Color fill, string label, string text, string slot, int size, Color? ink = null,
+        bool center = false, bool bold = false, float iconSize = 14)
+    {
+        if (Theme(slot) is not { } icon)
+        {
+            Draw(bounds, fill, label, size, center, ink: ink, bold: bold);
+            return;
+        }
+        Draw(bounds, fill);
+        Draw(new Rect(bounds.x + 4, bounds.center.y - iconSize / 2, iconSize, iconSize), Color.white, raycast: false, graphic: icon);
+        Draw(new Rect(bounds.x + iconSize + 4, bounds.y, bounds.width - iconSize - 4, bounds.height), Color.clear,
+            text, size, center, ink: ink, bold: bold);
+    }
+
+    internal void DrawScrollbar(PanelScroll scroll)
+    {
+        string slot = scroll.Horizontal ? "scroll.horizontal" : "scroll.vertical";
+        DrawSkin(scroll.Bounds, Cell, slot + ".track");
+        DrawSkin(Inset(scroll.Thumb, 2), Muted, slot + ".thumb", raycast: false);
+    }
+
+    internal void ButtonFace(Rect bounds, string text, bool active = false, bool enabled = true, bool danger = false,
+        string? icon = null)
     {
         string state = active ? "active" : !enabled ? "disabled" : danger ? "danger" : "normal";
         var graphic = Theme("button.common." + state);
         Draw(bounds, graphic.HasValue ? Color.white : active ? Accent : Line, graphic: graphic);
         var fill = graphic.HasValue ? Color.clear : active ? Active : !enabled ? Cell : danger ? Warning : ControlFill;
-        Draw(Inset(bounds, 1), fill, text, 15, true, ink: enabled ? Ink : Muted, bold: active);
+        bool withIcon = icon != null && Theme(icon).HasValue;
+        Draw(Inset(bounds, 1), fill, withIcon ? "" : text, 15, true, ink: enabled ? Ink : Muted, bold: active);
+        if (withIcon)
+            DrawIcon(new Rect(bounds.center.x - 7, bounds.center.y - 7, 14, 14), icon!, enabled ? Color.white : Muted);
     }
 
     internal (Rect Field, Rect Save, Rect Cancel) RenameDialog(Rect bounds, string title)
     {
-        Frame(bounds);
+        bool themed = Frame(bounds, "panel.dialog");
         float x = bounds.x + 9, y = bounds.y, width = bounds.width - 18;
-        Draw(new Rect(x, y + 3, width, 28), Panel, title, 16, bold: true);
+        Draw(new Rect(x, y + 3, width, 28), themed ? Color.clear : Panel, title, 16, bold: true);
         float half = (width - 6) / 2;
         return (new Rect(x, y + 34, width, 34), new Rect(x, y + 76, half, 34),
             new Rect(x + half + 6, y + 76, half, 34));
@@ -375,14 +427,15 @@ internal class MapPanelSurface
         bool Fits(string value) => text.GetPreferredValues(value).x <= width;
     }
 
-    internal void MapSegment(Vector2 from, Vector2 to, Color color)
+    internal void MapSegment(Vector2 from, Vector2 to, Color color, ThemeGraphic? graphic = null)
     {
         var delta = to - from;
         var adjusted = new Vector2(delta.x, delta.y * (Screen.height / Height) / (Screen.width / Width));
         float length = adjusted.magnitude;
         if (length < 1) return;
         var middle = (from + to) * .5f;
-        Draw(new Rect(middle.x - length * .5f, middle.y - 1, length, 2), color, raycast: false);
+        Draw(new Rect(middle.x - length * .5f, middle.y - 1, length, 2),
+            graphic.HasValue ? Color.white : color, raycast: false, graphic: graphic);
         var tile = _tiles[_used - 1];
         tile.Rect.localRotation = Quaternion.Euler(0, 0, -Mathf.Atan2(adjusted.y, adjusted.x) * Mathf.Rad2Deg);
         tile.Rotated = true;
@@ -397,16 +450,42 @@ internal class MapPanelSurface
     {
         if (!_root) return;
         foreach (var tile in _tiles) SetGraphic(tile, null);
+        foreach (var (image, _, fallback) in _themeImages)
+            if (image) PaintThemeImage(image, null, fallback);
+    }
+
+    internal void RefreshTheme()
+    {
+        ClearTheme();
+        foreach (var (image, slot, fallback) in _themeImages)
+            if (image) PaintThemeImage(image, Theme(slot), fallback);
+    }
+
+    protected void BindThemeImage(Image image, string slot, Color? fallback = null)
+    {
+        _themeImages.Add((image, slot, fallback));
+        PaintThemeImage(image, Theme(slot), fallback);
+    }
+
+    private static void PaintThemeImage(Image image, ThemeGraphic? graphic, Color? fallback)
+    {
+        ApplyGraphic(image, graphic);
+        if (fallback.HasValue) image.color = graphic.HasValue ? Color.white : fallback.Value;
     }
 
     private static void SetGraphic(Tile tile, ThemeGraphic? graphic)
     {
         if (tile.Graphic == graphic) return;
-        tile.Background.sprite = graphic?.Sprite;
-        tile.Background.type = graphic is { Sliced: true } ? Image.Type.Sliced : Image.Type.Simple;
-        tile.Background.preserveAspect = graphic is { PreserveAspect: true };
-        tile.Background.fillCenter = graphic is not { FillCenter: false };
+        ApplyGraphic(tile.Background, graphic);
         tile.Graphic = graphic;
+    }
+
+    internal static void ApplyGraphic(Image image, ThemeGraphic? graphic)
+    {
+        image.sprite = graphic?.Sprite;
+        image.type = graphic is { Sliced: true } ? Image.Type.Sliced : Image.Type.Simple;
+        image.preserveAspect = graphic is { PreserveAspect: true };
+        image.fillCenter = graphic is not { FillCenter: false };
     }
 
     internal static Rect ScreenBounds(RectTransform rect)

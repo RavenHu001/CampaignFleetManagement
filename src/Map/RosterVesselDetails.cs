@@ -163,8 +163,8 @@ internal sealed class RosterVesselDetails
         if (_amountBounds is { } amountBounds && amountBounds.Contains(pointer) && entry?.Monthly is { } amount)
         {
             var tip = new Rect(amountBounds.x, amountBounds.y - 23, amountBounds.width, 23);
-            ui.Frame(tip);
-            ui.Draw(Inset(tip, 1), Panel, $"${amount.ToString("#,0.##", CultureInfo.InvariantCulture)}/月",
+            var fill = ui.Frame(tip, "panel.tooltip") ? Color.clear : Panel;
+            ui.Draw(Inset(tip, 1), fill, $"${amount.ToString("#,0.##", CultureInfo.InvariantCulture)}/月",
                 13, ink: Accent, raycast: false);
         }
         return close;

@@ -36,7 +36,8 @@ internal sealed partial class ConstructionPanel
 
     internal void InvalidateTheme()
     {
-        _surface?.ClearTheme();
+        _surface?.RefreshTheme();
+        MapPortMarkers.RefreshTheme(_markers);
         _dirty = true;
     }
 

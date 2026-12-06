@@ -182,7 +182,7 @@ internal sealed partial class FleetPanel
         // 游戏的 EventSystem 还会单独派发给 TMP 输入框或地图按钮。透明背景仅在选项
         // 打开期间拦截这次关闭菜单的点击，不能让下面的输入框同时取得焦点。
         _surface!.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        _surface.Frame(_typeMenu);
+        _surface.Frame(_typeMenu, "panel.menu");
         // 弹层覆盖的行不能再接受点击。把背景登记在名册行之后、选项按钮之前。
         _hits.Add(new Hit(_typeMenu, Area.Control, null, null));
         bool all = ViewFilter == FleetViewFilter.All;

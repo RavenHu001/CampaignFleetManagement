@@ -81,7 +81,7 @@ internal sealed class RosterPortFilter
         Bounds = new(Math.Clamp(trigger.xMax - width, roster.x + 6, roster.xMax - width - 6),
             trigger.yMax + 4, width, 34 + RowPitch * visible);
         ui.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        ui.Frame(Bounds);
+        var fill = ui.Frame(Bounds, "panel.menu") ? Color.clear : Panel;
         capture(Bounds);
 
         float x = Bounds.x + 6, y = Bounds.y + 6;
@@ -95,7 +95,7 @@ internal sealed class RosterPortFilter
 
         float rowsY = y + RowPitch;
         if (options.Length == 0)
-            ui.Draw(new Rect(x, rowsY, width - 12, 25), Panel, Text("名册中没有港口", "No ports in this roster"), 13, ink: Muted);
+            ui.Draw(new Rect(x, rowsY, width - 12, 25), fill, Text("名册中没有港口", "No ports in this roster"), 13, ink: Muted);
         float rowWidth = width - 12 - (_maximum > 0 ? 16 : 0);
         for (int i = 0; i < visible && _offset + i < options.Length; i++)
         {

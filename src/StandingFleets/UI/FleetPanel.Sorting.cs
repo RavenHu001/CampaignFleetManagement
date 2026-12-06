@@ -94,7 +94,7 @@ internal sealed partial class FleetPanel
         var options = FleetSortOptions.Where(key => SupportsSort(key, fleet)).ToArray();
         _sortMenuBounds = RosterSort.MenuBounds(SortButton, Roster, options.Length);
         _surface!.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        _surface.Frame(_sortMenuBounds);
+        _surface.Frame(_sortMenuBounds, "panel.menu");
         _hits.Add(new Hit(_sortMenuBounds, Area.Control, "sort-menu", null));
         EffectiveSort(fleet).DrawMenu(_sortMenuBounds, options, ApplyRosterSort,
             (id, bounds, label, click, active, enabled) => Control(bounds, label, click, active, enabled: enabled, id: id));

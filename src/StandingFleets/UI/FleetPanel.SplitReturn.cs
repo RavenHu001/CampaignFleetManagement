@@ -240,13 +240,14 @@ internal sealed partial class FleetPanel
                 && SplitScreenBounds.Contains(point)) yield return point;
     }
 
-    private void DrawSplitMap(FleetPanelSurface ui)
+    private void DrawSplitMap(FleetPanelSurface ui, Vector2 pointer)
     {
         if (_destination is not { } center || Camera.main is not { } camera || !camera) return;
         float width = CampaignMap.mapWidth;
         float scale = CampaignMap.WorldKmToUnityDistanceMultiplier;
         if (_splitRange > 0 && scale > 0 && float.IsFinite(scale))
         {
+            var rangeGraphic = Theme("map.split.range");
             float radius = _splitRange * scale;
             var expanded = new Rect(-100, -100, Width + 200, Height + 200);
             for (int copy = -1; copy <= 1; copy++)
@@ -256,7 +257,7 @@ internal sealed partial class FleetPanel
                 foreach (var dash in RangeDashes)
                     if (ProjectSplit(camera, World(dash.Start)) is { } start && ProjectSplit(camera, World(dash.End)) is { } end
                         && (expanded.Contains(start) || expanded.Contains(end)))
-                        ui.MapSegment(start, end, RangeInk);
+                        ui.MapSegment(start, end, RangeInk, rangeGraphic);
             }
         }
         foreach (var point in SplitFlagPoints(camera, center))
@@ -265,13 +266,13 @@ internal sealed partial class FleetPanel
         // 地图港口标签避开左侧信息页和底部指挥台。
         var labels = new List<Rect> { Roster, Dock };
         if (CommandStripVisible) labels.Add(CommandStrip);
-        var pointer = Pointer();
         foreach (var port in _splitAssigned)
             foreach (var point in SplitFlagPoints(camera, port.Destination))
             {
                 var label = PlaceSplitMapLabel(point, labels);
                 labels.Add(label);
-                ui.Draw(label, port.Balance < 0 ? Warning : Active,
+                ui.DrawSkin(label, port.Balance < 0 ? Warning : Active,
+                    port.Balance < 0 ? "map.split.allocation.warning" : "map.split.allocation.background",
                     $"+{port.Arriving} 艘 · +{port.Added:N0} 吨 ｜ {port.Load.Docked:N0} / {port.Load.Capacity:N0} 吨", 14, true, raycast: false);
             }
         var hovered = _splitAssigned.FirstOrDefault(port => port.Load.Id == _splitHover);
@@ -280,7 +281,8 @@ internal sealed partial class FleetPanel
             if ((point - pointer).sqrMagnitude < 27 * 27)
             {
                 string warning = hovered.Balance < 0 ? $" · 预计超载 {-hovered.Balance:N0} 吨" : "";
-                ui.Draw(new Rect(Math.Clamp(point.x + 15, 0, Width - 295), Math.Max(0, point.y - 30), 295, 26), Panel,
+                ui.DrawSkin(new Rect(Math.Clamp(point.x + 15, 0, Width - 295), Math.Max(0, point.y - 30), 295, 26), Panel,
+                    "map.split.hover.background",
                     $"{DestinationName(hovered.Destination)} · {hovered.Load.Km:0.#} 公里{warning}", 14, true, raycast: false);
                 break;
             }

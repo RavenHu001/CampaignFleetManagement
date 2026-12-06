@@ -22,8 +22,7 @@ internal sealed partial class FleetPanel
 
     private void DrawScrollTrack(PanelScroll scroll, Action<float> set)
     {
-        _surface!.Draw(scroll.Bounds, Cell);
-        _surface.Draw(Inset(scroll.Thumb, 2), Muted, raycast: false);
+        _surface!.DrawScrollbar(scroll);
         _hits.Add(new Hit(scroll.Bounds, Area.Scroll, null, null, new ScrollTrack(scroll, set)));
     }
 

@@ -54,8 +54,8 @@ internal sealed partial class ConstructionPanel
         var pauseTargets = pauseScope.Where(row => row.Paused != pause).Select(row => row.Id).ToArray();
         var scrap = selected.Where(row => row.CanScrap).Select(row => row.Id).ToArray();
         var bounds = menu.Bounds;
-        _surface!.Frame(bounds);
-        _surface.Draw(new Rect(bounds.x + 7, bounds.y + 3, bounds.width - 14, 29), Panel,
+        var fill = _surface!.Frame(bounds, "panel.menu") ? Color.clear : Panel;
+        _surface.Draw(new Rect(bounds.x + 7, bounds.y + 3, bounds.width - 14, 29), fill,
             clicked.Name, 16, bold: true);
         _hits.Add(new Hit("vessel-menu", bounds, null));
         Rect Item(int index) => new(bounds.x + 7, bounds.y + 34 + index * 33, bounds.width - 14, 29);
@@ -129,7 +129,8 @@ internal sealed partial class ConstructionPanel
         if (_selected.Count != 1 || _selected[0] != id || !ResolveTargets(new[] { id }, out _, out _, out var vessels)) return;
         CloseActions();
         _renameId = id;
-        if (!_renameInput) _renameInput = _surface!.MakeInput("ConstructionName", Text("输入舰名", "Enter vessel name"));
+        if (!_renameInput)
+            _renameInput = _surface!.MakeInput("ConstructionName", Text("输入舰名", "Enter vessel name"), "input.rename.background");
         _renameInput!.text = vessels[0].vesselName ?? "";
         _focusRename = true;
         _status = "";
@@ -216,13 +217,16 @@ internal sealed partial class ConstructionPanel
     {
         var ui = _surface!;
         var scrap = _scrap!;
-        ui.Draw(new Rect(x, y, width, 35), Panel,
+        var bounds = new Rect(x - 3, y - 3, width + 6, _panel.yMax - y - 2);
+        var fill = Theme("panel.dialog.background").HasValue || Theme("panel.dialog.border").HasValue
+            ? (ui.Frame(bounds, "panel.dialog") ? Color.clear : Panel) : Panel;
+        ui.Draw(new Rect(x, y, width, 35), fill,
             Text($"确认报废 {scrap.Ids.Length} 艘在建舰艇？", $"Scrap {scrap.Ids.Length} vessels under construction?"), 17, bold: true);
         var names = new Rect(x, y + 42, width, ScrapVisibleRows * 32);
         var scroll = ui.DrawVesselNames(names, scrap.Names, ScrapVisibleRows, _scrapOffset);
         if (scroll != null) DrawScroll(scroll, SetScrapOffset);
         float footer = _panel.yMax - 61;
-        ui.Draw(new Rect(x, footer, width, 22), Panel, _status, 14, ink: Muted);
+        ui.Draw(new Rect(x, footer, width, 22), fill, _status, 14, ink: Muted);
         Button("cancel-action", new Rect(x + width - 184, footer + 25, 69, 29), Text("取消", "Cancel"), CloseActions);
         Button("confirm-action", new Rect(x + width - 108, footer + 25, 108, 29),
             Text("确认报废", "Scrap vessels"), ConfirmScrap, danger: true);

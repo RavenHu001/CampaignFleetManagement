@@ -22,6 +22,7 @@ internal sealed class PortPickerUi
     private TMP_FontAsset? _tmpFont;
     private Font? _legacyFont;
     private GameObject? _statusCanvas;
+    private Image? _statusBackground;
     private TMP_Text? _tmpStatus;
     private LegacyText? _legacyStatus;
     private float _hideStatusAt;
@@ -93,8 +94,7 @@ internal sealed class PortPickerUi
     {
         if (_mapButton == null || !_mapButton || _originalButton != original)
         {
-            if (_mapButton)
-                Object.Destroy(_mapButton!.gameObject);
+            RemoveEntry();
 
             _originalButton = original;
             _mapButton = CreateEntry(original, enter);
@@ -128,13 +128,7 @@ internal sealed class PortPickerUi
             rect.anchoredPosition += Vector2.left * (Mathf.Max(80f, originalRect.rect.width) + 12f);
 
         var background = entry.AddComponent<Image>();
-        var originalImage = original.image;
-        if (originalImage)
-        {
-            background.sprite = originalImage.sprite;
-            background.type = originalImage.type;
-            background.color = originalImage.color;
-        }
+        StyleEntry(background, original.image);
 
         var button = entry.AddComponent<Button>();
         button.targetGraphic = background;
@@ -192,6 +186,46 @@ internal sealed class PortPickerUi
     {
         if (_mapButton)
             _mapButton!.gameObject.SetActive(false);
+    }
+
+    internal void RemoveEntry()
+    {
+        if (_mapButton)
+        {
+            _mapButton!.gameObject.SetActive(false);
+            _mapButton.image.sprite = null;
+            Object.Destroy(_mapButton.gameObject);
+        }
+        _originalButton = _mapButton = null;
+        _mapLabel = null;
+        _legacyMapLabel = null;
+    }
+
+    private static void StyleEntry(Image background, Image? original)
+    {
+        var graphic = MapPanelSurface.Theme("button.port-picker.normal");
+        MapPanelSurface.ApplyGraphic(background, graphic);
+        if (!graphic.HasValue && original)
+        {
+            background.sprite = original!.sprite;
+            background.type = original.type;
+            background.color = original.color;
+        }
+        else background.color = Color.white;
+    }
+
+    private static void StyleStatus(Image background)
+    {
+        var graphic = MapPanelSurface.Theme("map.port-picker.banner");
+        MapPanelSurface.ApplyGraphic(background, graphic);
+        background.color = graphic.HasValue ? Color.white : new Color(0.06f, 0.09f, 0.12f, 0.92f);
+    }
+
+    internal void RefreshTheme()
+    {
+        if (_mapButton) StyleEntry(_mapButton!.image, _originalButton ? _originalButton!.image : null);
+        if (_statusBackground) StyleStatus(_statusBackground!);
+        MapPortMarkers.RefreshTheme(_markers);
     }
 
     internal bool TryBeginFleetMap(GameObject fleetRoot, GameObject? worldMapWindow, HashSet<string> candidates)
@@ -271,6 +305,8 @@ internal sealed class PortPickerUi
         }
 
         _statusCanvas = null;
+        if (_statusBackground) _statusBackground!.sprite = null;
+        _statusBackground = null;
         _tmpStatus = null;
         _legacyStatus = null;
         _hideStatusAt = 0;
@@ -292,9 +328,9 @@ internal sealed class PortPickerUi
         rect.pivot = new Vector2(0.5f, 1f);
         rect.anchoredPosition = new Vector2(0f, -60f);
         rect.sizeDelta = new Vector2(540f, 43f);
-        var background = banner.AddComponent<Image>();
-        background.color = new Color(0.06f, 0.09f, 0.12f, 0.92f);
-        background.raycastTarget = false;
+        _statusBackground = banner.AddComponent<Image>();
+        StyleStatus(_statusBackground);
+        _statusBackground.raycastTarget = false;
 
         var label = new GameObject("Label", Il2CppType.Of<RectTransform>());
         var labelRect = label.transform.Cast<RectTransform>();

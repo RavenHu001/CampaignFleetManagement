@@ -126,14 +126,14 @@ internal sealed partial class FleetPanel
         // 三个命令页都占用名册的位置和同一套标题、范围、正文及底栏坐标。
         // 子页更换内容时沿用这些锚点，反馈和确认按钮各占固定槽位。
         var ui = _surface!;
-        ui.Frame(Roster);
+        var fill = ui.Frame(Roster, "command.page") ? Color.clear : Panel;
         ui.DrawFleetFilterStrip(Roster, ViewFilter);
         var body = CommandBody;
         var titleRect = new Rect(body.x, Roster.y + 6, 137, 29);
-        ui.Draw(titleRect, Panel, title, 19, ink: Accent, bold: true);
+        ui.Draw(titleRect, fill, title, 19, ink: Accent, bold: true);
         var nameRect = new Rect(titleRect.xMax + 4, titleRect.y, body.xMax - titleRect.xMax - 4, titleRect.height);
         string fleetName = CurrentFleet?.Name ?? "未编组";
-        if (ui.Draw(nameRect, Panel, fleetName, 17, bold: true, maxLines: 1)) AddTooltip(nameRect, fleetName);
+        if (ui.Draw(nameRect, fill, fleetName, 17, bold: true, maxLines: 1)) AddTooltip(nameRect, fleetName);
 
         var scope = new Rect(body.x, Roster.y + 40, 138, 26);
         DrawStatus(scope, "范围", $"{(whole ? "整队" : "所选")} {count} 艘");
@@ -143,11 +143,11 @@ internal sealed partial class FleetPanel
         var footer = new Rect(body.x, body.yMax + 5, body.width, 27);
         if (message.Length > 0)
         {
-            if (ui.Draw(footer, Panel, message, 14, ink: Officer, maxLines: 1)) AddTooltip(footer, message);
+            if (ui.Draw(footer, fill, message, 14, ink: Officer, maxLines: 1)) AddTooltip(footer, message);
         }
         else
         {
-            ui.Draw(footer, Panel, hint, 13, ink: Muted);
+            ui.Draw(footer, fill, hint, 13, ink: Muted);
         }
 
         float y = Roster.yMax - 41;
@@ -160,8 +160,12 @@ internal sealed partial class FleetPanel
     private void DrawCommandEmpty(Rect body, string title, string description)
     {
         var ui = _surface!;
-        ui.Draw(new Rect(body.x, body.y, body.width, 37), Cell, title, 16, bold: true);
-        ui.Draw(new Rect(body.x, body.y + 39, body.width, 48), Panel, description, 14, ink: Muted, wrap: true);
+        var graphic = Theme("command.empty.background");
+        if (graphic.HasValue)
+            ui.Draw(new Rect(body.x, body.y, body.width, 87), Color.white, raycast: false, graphic: graphic);
+        ui.Draw(new Rect(body.x, body.y, body.width, 37), graphic.HasValue ? Color.clear : Cell, title, 16, bold: true);
+        ui.Draw(new Rect(body.x, body.y + 39, body.width, 48), graphic.HasValue ? Color.clear : Panel,
+            description, 14, ink: Muted, wrap: true);
     }
 
     private void DrawCommandMetric(Rect box, string label, string value, Action? click = null,
@@ -170,7 +174,8 @@ internal sealed partial class FleetPanel
         var ui = _surface!;
         var fill = active ? Active : Cell;
         ui.Draw(box, active ? Accent : Line);
-        ui.Draw(Inset(box, 1), fill);
+        string state = caution ? "warning" : active ? "active" : "normal";
+        fill = ui.DrawBackground(Inset(box, 1), fill, "command.metric.background." + state);
         ui.Draw(new Rect(box.x + 3, box.y + 2, box.width - 6, 16), fill, label, 12, ink: Muted);
         ui.Draw(new Rect(box.x + 3, box.y + 17, box.width - 6, 21), fill, value, 16,
             ink: caution ? Officer : Ink, bold: true, maxLines: 1);

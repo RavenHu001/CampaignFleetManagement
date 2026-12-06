@@ -222,7 +222,7 @@ internal sealed partial class FleetPanel
         var heading = new Rect(list.x, list.y - 27, rowWidth, 25);
         var originWidth = rowWidth * .41f;
         const float countWidth = 55;
-        ui.Draw(heading, ControlFill);
+        ui.DrawSkin(heading, ControlFill, "command.table.header");
         ui.Draw(new Rect(heading.x, heading.y, originWidth, heading.height), Color.clear, "调遣批次", 13, ink: Muted);
         ui.Draw(new Rect(heading.x + originWidth, heading.y, countWidth, heading.height), Color.clear, "舰数", 13, true, ink: Muted);
         ui.Draw(new Rect(heading.x + originWidth + countWidth + 4, heading.y, rowWidth - originWidth - countWidth - 4, heading.height),
@@ -233,7 +233,7 @@ internal sealed partial class FleetPanel
         {
             var line = plan.Lines[i + _previewOffset];
             var row = new Rect(list.x, list.y + i * MovePreviewRowHeight, rowWidth, MovePreviewRowHeight - 2);
-            ui.Draw(row, Cell);
+            ui.DrawSkin(row, Cell, "command.table.row");
             var sourceBounds = new Rect(row.x, row.y, originWidth, row.height);
             if (ui.Draw(sourceBounds, Color.clear, line.Source, 14, maxLines: 1)) AddTooltip(sourceBounds, line.Source);
             ui.Draw(new Rect(row.x + originWidth, row.y, countWidth, row.height), Color.clear,

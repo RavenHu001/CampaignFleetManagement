@@ -12,6 +12,7 @@ internal static class MapPortMarkers
     internal static bool Show(HashSet<string> candidates, List<GameObject> markers)
     {
         Clear(markers);
+        var graphic = MapPanelSurface.Theme("icon.map.port-candidate");
         var map = CampaignMap.UI;
         var hasActivePort = false;
         if (map)
@@ -39,17 +40,32 @@ internal static class MapPortMarkers
                 rect.anchorMax = rect.anchorMin;
                 rect.anchoredPosition = new Vector2(1.5f, 1.5f);
                 rect.sizeDelta = new Vector2(9f, 9f);
-                rect.localRotation = Quaternion.Euler(0f, 0f, 45f);
                 var image = marker.AddComponent<Image>();
-                image.color = new Color(1f, 0.82f, 0.28f, 1f);
                 image.raycastTarget = false;
                 var outline = marker.AddComponent<Outline>();
                 outline.effectColor = new Color(0.17f, 0.12f, 0.05f, 1f);
                 outline.effectDistance = new Vector2(1.25f, -1.25f);
+                Style(image, outline, graphic);
                 markers.Add(marker);
             }
         }
         return hasActivePort;
+    }
+
+    internal static void RefreshTheme(List<GameObject> markers)
+    {
+        if (markers.Count == 0) return;
+        var graphic = MapPanelSurface.Theme("icon.map.port-candidate");
+        foreach (var marker in markers)
+            if (marker) Style(marker.GetComponent<Image>(), marker.GetComponent<Outline>(), graphic);
+    }
+
+    private static void Style(Image image, Outline outline, ThemeGraphic? graphic)
+    {
+        MapPanelSurface.ApplyGraphic(image, graphic);
+        image.transform.localRotation = graphic.HasValue ? Quaternion.identity : Quaternion.Euler(0f, 0f, 45f);
+        image.color = graphic.HasValue ? Color.white : new Color(1f, 0.82f, 0.28f, 1f);
+        outline.enabled = !graphic.HasValue;
     }
 
     internal static void Clear(List<GameObject> markers)
@@ -61,6 +77,7 @@ internal static class MapPortMarkers
 
             // Unity 在帧末销毁对象。先隐藏，避免切页的这一帧还显示旧标记。
             marker.SetActive(false);
+            marker.GetComponent<Image>().sprite = null;
             Object.Destroy(marker);
         }
         markers.Clear();

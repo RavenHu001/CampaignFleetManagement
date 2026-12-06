@@ -56,7 +56,7 @@ internal sealed partial class ConstructionPanel
         if (!_sortMenuOpen) return;
         _sortMenuBounds = RosterSort.MenuBounds(button, _panel, ConstructionSortOptions.Length);
         _surface!.Draw(new Rect(0, 0, Width, Height), Color.clear);
-        _surface.Frame(_sortMenuBounds);
+        _surface.Frame(_sortMenuBounds, "panel.menu");
         _hits.Add(new Hit("sort-menu", _sortMenuBounds, null));
         _rosterSort.DrawMenu(_sortMenuBounds, ConstructionSortOptions, ApplyRosterSort,
             (id, bounds, label, click, active, enabled) => Button(id, bounds, label, click, active, enabled));

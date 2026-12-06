@@ -178,7 +178,7 @@ internal sealed partial class FleetPanel
             var rect = new Rect(listX, body.y + i * RoleOverviewRowHeight, listWidth, RoleOverviewRowHeight - 2);
             if (row.Group is { } group)
             {
-                ui.Draw(rect, Cell);
+                var fill = ui.DrawBackground(rect, Cell, "command.roles.group");
                 bool expanded = _expandedRoleGroups.Contains(group.Key);
                 var expand = new Rect(rect.x + 3, rect.y + 5, 29, rect.height - 10);
                 Control(expand, "", () =>
@@ -190,7 +190,7 @@ internal sealed partial class FleetPanel
                 DrawRoleChevron(expand.center, expanded);
                 bool known = group.Key.Kind != RoleGroupKind.Unknown;
                 var label = new Rect(rect.x + 36, rect.y, rect.width - (known ? 126 : 36), rect.height);
-                DrawRoleOverviewLabel(label, row, Cell);
+                DrawRoleOverviewLabel(label, row, fill);
                 if (known)
                 {
                     _hits.Add(new Hit(label, Area.Control, $"role-locate:{group.Key}", () => ClickRoleGroup(group)));
@@ -237,10 +237,10 @@ internal sealed partial class FleetPanel
         var ui = _surface!;
         if (row.Heading)
         {
-            ui.Draw(rect, fill, row.Title, 15, ink: Accent, bold: true, maxLines: 1);
+            ui.DrawSkin(rect, fill, "command.roles.group", row.Title, 15, ink: Accent, bold: true, maxLines: 1);
             return;
         }
-        if (row.Group == null) ui.Draw(rect, fill);
+        if (row.Group == null) ui.DrawSkin(rect, fill, "command.roles.member");
         var title = new Rect(rect.x, rect.y + 2, rect.width, 20);
         var detail = new Rect(rect.x, rect.y + 22, rect.width, 17);
         if (ui.Draw(title, Color.clear, row.Title, 15, bold: row.Group != null, maxLines: 1)) AddTooltip(title, row.Title);

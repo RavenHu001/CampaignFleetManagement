@@ -10,7 +10,7 @@ internal sealed class FleetPanelSurface : MapPanelSurface
 
     internal FleetPanelSurface() : base("CFM_StandingFleetPanel", 160, "舰名 / 舰级 / 舰种")
     {
-        try { Name = MakeInput("FleetName", "输入名称"); }
+        try { Name = MakeInput("FleetName", "输入名称", "input.rename.background"); }
         catch { Dispose(); throw; }
     }
 
@@ -32,7 +32,7 @@ internal sealed class FleetPanelSurface : MapPanelSurface
         {
             _dragCard = Child(_root, "CFM_DraggedVessels");
             var backdrop = _dragCard.gameObject.AddComponent<Image>();
-            backdrop.color = Panel;
+            BindThemeImage(backdrop, "drag.preview.background", Panel);
             backdrop.raycastTarget = false;
             _dragCard.gameObject.AddComponent<RectMask2D>();
             // 双重隔离：预览不注册为 Hit；它和所有子图形也不参加原版 EventSystem 的射线检测。
@@ -45,6 +45,7 @@ internal sealed class FleetPanelSurface : MapPanelSurface
             edge.offsetMin = edge.offsetMax = Vector2.zero;
             _dragStripe = edge.gameObject.AddComponent<Image>();
             _dragStripe.raycastTarget = false;
+            BindThemeImage(_dragStripe, "drag.preview.stripe");
             _dragName = AddDragLabel("VesselName", .46f, 1f, 18f);
             _dragHint = AddDragLabel("Destination", 0f, .46f, 14f);
         }

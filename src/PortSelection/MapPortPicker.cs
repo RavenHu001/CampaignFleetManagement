@@ -51,6 +51,14 @@ internal sealed class MapPortPicker
 
     internal MapPortPicker(Mod mod) => _mod = mod;
 
+    internal void RefreshTheme() => _ui.RefreshTheme();
+
+    internal void Dispose()
+    {
+        Discard();
+        _ui.RemoveEntry();
+    }
+
     // 港旗和世界坐标两处输入钩子共用此判定。普通舰队页和普通地图的点击继续走原版。
     internal bool IsPickingOnMap =>
         _session is { Phase: Phase.Map or Phase.Returning } session

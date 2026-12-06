@@ -74,7 +74,7 @@ internal sealed partial class FleetPanel
             {
                 case FleetCommand.Move when PickingMovement: DrawMovePicker(); break;
                 case FleetCommand.SplitReturn when PickingMovement:
-                    DrawSplitMap(ui);
+                    DrawSplitMap(ui, Pointer());
                     DrawSplitPicker();
                     break;
                 case FleetCommand.Roles when RoleMenuOpen: DrawRoleMenu(); break;
@@ -97,11 +97,11 @@ internal sealed partial class FleetPanel
         }
         else ui.Search.gameObject.SetActive(false);
         if (_expanded && _editor == Editor.Create)
-            ui.Input(ui.Name, CreationNameField);
+            ui.Input(ui.Name, CreationNameField, "input.creation.background");
         else if (_expanded && _editor == Editor.RenameShip)
         {
             var bounds = ManagementBounds;
-            ui.Input(ui.Name, new Rect(bounds.x + 9, bounds.y + 34, bounds.width - 18, 34));
+            ui.Input(ui.Name, new Rect(bounds.x + 9, bounds.y + 34, bounds.width - 18, 34), "input.rename.background");
         }
         else if (_fleetManagement?.Step != FleetManagementStep.Rename) ui.Name.gameObject.SetActive(false);
         DrawVesselTypeOptions();
@@ -112,9 +112,10 @@ internal sealed partial class FleetPanel
         ui.End();
     }
 
-    private void Control(Rect rect, string text, Action click, bool active = false, bool caution = false, bool enabled = true, string? id = null)
+    private void Control(Rect rect, string text, Action click, bool active = false, bool caution = false, bool enabled = true,
+        string? id = null, string? icon = null)
     {
-        _surface!.ButtonFace(rect, text, active, enabled, danger: caution);
+        _surface!.ButtonFace(rect, text, active, enabled, danger: caution, icon: icon);
         _hits.Add(new Hit(rect, Area.Control, id, enabled ? click : null));
     }
 
@@ -176,7 +177,7 @@ internal sealed partial class FleetPanel
             var close = _details.Draw(ui, bounds, detail!.Id, detail.Name, detail.Design, detail.Type,
                 detail.ActualTonnage, building: false, Pointer());
             _hits.Add(new Hit(bounds, Area.Control, "details-panel", null));
-            Control(close, "×", _details.Disable, id: "close-details");
+            Control(close, "×", _details.Disable, id: "close-details", icon: "icon.control.close");
         }
 
         if (EditingVessel)
@@ -184,7 +185,6 @@ internal sealed partial class FleetPanel
             // 重命名在当前名册内输入、确认和取消，与解散共用这个局部面板。
             // 即使面板遮住成员行，空白区域也不能把点击传到下面的成员行。
             var menu = ManagementBounds;
-            if (_editor != Editor.RenameShip) ui.Frame(menu);
             _hits.Add(new Hit(menu, Area.Control, null, null));
             if (_editor == Editor.RenameShip)
             {
@@ -207,10 +207,11 @@ internal sealed partial class FleetPanel
 
     private void DrawScrapReview(Rect menu)
     {
-        if (_scrapReview is not { } review) return;
         var ui = _surface!;
+        var fill = ui.Frame(menu, "panel.dialog") ? Color.clear : Panel;
+        if (_scrapReview is not { } review) return;
         float x = menu.x + 9, width = menu.width - 18;
-        ui.Draw(new Rect(x, menu.y + 5, width, 28), Panel, $"确认报废 {review.Ids.Length} 艘舰艇？", 16, bold: true);
+        ui.Draw(new Rect(x, menu.y + 5, width, 28), fill, $"确认报废 {review.Ids.Length} 艘舰艇？", 16, bold: true);
         var scroll = ui.DrawVesselNames(new Rect(x, menu.y + 36, width, ScrapVisibleRows * 29),
             review.Names, ScrapVisibleRows, _scrapOffset);
         if (scroll != null) DrawScrollbar(scroll, SetScrapOffset);
@@ -255,7 +256,10 @@ internal sealed partial class FleetPanel
         if (flagship.Length > 0)
         {
             var badgeWidth = flagship.Length == 3 ? 54 : 41;
-            ui.Draw(new Rect(titleX, y + 3, badgeWidth, 18), OfficerBackground, flagship, 13, true, ink: Officer, bold: true);
+            var badge = new Rect(titleX, y + 3, badgeWidth, 18);
+            var icon = Theme(v.IsSubmarine ? "icon.roster.commander" : "icon.roster.flagship");
+            if (icon.HasValue) ui.Draw(badge, Color.white, raycast: false, graphic: icon);
+            ui.Draw(badge, icon.HasValue ? Color.clear : OfficerBackground, flagship, 13, true, ink: Officer, bold: true);
             titleX += badgeWidth + 3;
         }
         // 级名占首行，港口状态与职责使用固定右列。
@@ -264,7 +268,8 @@ internal sealed partial class FleetPanel
         var type = new Rect(statusX - 47, y + 2, 42, 20);
         ui.Draw(new Rect(titleX, y, type.x - titleX - 3, 23), textFill, title, 17, ink: Ink, bold: true);
         ui.Draw(type, textFill, v.Type, 14, true, ink: Muted);
-        ui.Draw(new Rect(statusX, y + 3, statusWidth, 18), v.InPort ? Active : ControlFill,
+        ui.DrawSkin(new Rect(statusX, y + 3, statusWidth, 18), v.InPort ? Active : ControlFill,
+            v.InPort ? "roster.status.port" : "roster.status.sea",
             v.InPort ? "在港" : v.AtSea ? "海上" : "不在港", 14, true, ink: v.InPort ? Accent : Ink, bold: true);
         ui.Draw(new Rect(statusX, y + 23, statusWidth, 18), Panel,
             v.CurrentRole?.Name ?? "职责待核对", 14, true, ink: v.CurrentRole.HasValue ? Ink : Muted);
@@ -316,7 +321,7 @@ internal sealed partial class FleetPanel
             if (!_controller.Catalog.Vessels.TryGetValue(id, out var ship)) continue;
             int y = 475 + i * 34;
             ui.Draw(new Rect(x, y, 245, 31), themed ? Color.clear : Cell, $"{ship.Name} · {ship.Location}", 14);
-            Control(new Rect(x + 248, y, 39, 31), "×", () => _checked.Remove(id));
+            Control(new Rect(x + 248, y, 39, 31), "×", () => _checked.Remove(id), icon: "icon.control.remove");
         }
         DrawScrollbar(new Rect(x + 292, 475, 13, 201), _checked.Count, pageSize, _chosenOffset, offset => _chosenOffset = offset);
         Control(new Rect(x, 704, width - 100, 35), "确认建队", CreateFleet, active: true);

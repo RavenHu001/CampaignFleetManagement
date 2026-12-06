@@ -91,13 +91,13 @@ internal sealed partial class FleetPanel
                 if (_controller.Rename(fleet.Id, ui.Name.text)) CloseFleetManagement();
             }, active: true);
             Control(layout.Cancel, "取消", () => ChangeFleetManagementStep(menu, FleetManagementStep.Menu));
-            ui.Input(ui.Name, layout.Field);
+            ui.Input(ui.Name, layout.Field, "input.rename.background");
             return;
         }
 
-        ui.Frame(box);
+        var fill = ui.Frame(box, menu.Step == FleetManagementStep.Menu ? "panel.menu" : "panel.dialog") ? Color.clear : Panel;
         float x = box.x + 9, width = box.width - 18;
-        ui.Draw(new Rect(x, box.y + 4, width, 29), Panel, fleet.Name, 17, bold: true);
+        ui.Draw(new Rect(x, box.y + 4, width, 29), fill, fleet.Name, 17, bold: true);
         if (menu.Step == FleetManagementStep.Menu)
         {
             Control(new Rect(x, box.y + 35, width, 32), "重命名舰队…",
@@ -111,7 +111,7 @@ internal sealed partial class FleetPanel
         }
 
         bool disband = menu.Step == FleetManagementStep.Disband;
-        ui.Draw(new Rect(x, box.y + 35, width, disband ? 29 : 44), Panel,
+        ui.Draw(new Rect(x, box.y + 35, width, disband ? 29 : 44), fill,
             disband ? $"解散后，{fleet.Members.Count} 艘舰艇将移入未编组。" : "撤销整队目标及待令，并让执行整队航程的舰艇就地停驻？",
             15, wrap: !disband);
         float half = (width - 6) / 2;

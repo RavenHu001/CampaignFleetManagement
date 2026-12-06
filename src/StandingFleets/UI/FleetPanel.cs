@@ -41,7 +41,8 @@ internal sealed partial class FleetPanel
     internal FleetPanel(StandingFleetController controller) => _controller = controller;
     internal void InvalidateTheme()
     {
-        _surface?.ClearTheme();
+        _surface?.RefreshTheme();
+        MapPortMarkers.RefreshTheme(_splitFlags);
         _dirty = true;
     }
 

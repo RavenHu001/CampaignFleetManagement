@@ -56,9 +56,9 @@ flowchart LR
 
 ## 港旗和原版页面
 
-- **地图候选港。** `MapPortMarkers.Show()` 将 `9 × 9` 的旋转色块及轮廓挂到原版旗标或港口按钮上，随地图定位、缩放。原版旗标接收点击。旧版选港入口、大地图在建舰选港和智能归港分配都调用它，改此处会一起影响三处标记。 [MapPortMarkers](../../src/Map/MapPortMarkers.cs)
+- **地图候选港。** `MapPortMarkers.Show()` 将 `9 × 9` 的图标挂到原版旗标或港口按钮上，随地图定位、缩放。缺少图标时使用内置的旋转色块及轮廓。原版旗标接收点击。原版舰队页选港、在建舰选港和智能归港分配共用这个槽位。 [MapPortMarkers](../../src/Map/MapPortMarkers.cs)
 - **智能归港与移动的地图信息。** `DrawSplitMap` 将世界坐标投影到现役画布，绘制范围虚线、中心港和分配标签。地图横向环绕时，标记还会检查相邻的地图副本。移动目标的指示由 `DrawMovePicker` 绘制。地图信息使用独立的非交互绘制，命令页和港旗承担实际操作。 [智能归港地图绘制](../../src/StandingFleets/UI/FleetPanel.SplitReturn.cs) · [移动目标标记](../../src/StandingFleets/UI/FleetPanel.Movement.cs)
-- **原版舰队页、潜艇页的「在地图上选」。** `PortPickerUi.CreateEntry()` 创建 Unity `Button`，复制原版按钮的 `sprite`、`Image.type`、颜色和字体样式。选港提示是排序值 `1000` 的独立画布，提示背景与文字都放行射线。保留原版列表的选港模式用 `CanvasGroup` 切换透明度和交互，再恢复原值。 [PortPickerUi](../../src/PortSelection/PortPickerUi.cs) · [选港会话](../../src/PortSelection/MapPortPicker.cs)
+- **原版舰队页、潜艇页的「在地图上选」。** `PortPickerUi.CreateEntry()` 创建 Unity `Button` 并复用原版字体和交互颜色。若主题未提供按钮底，复制原版按钮的 `sprite`、`Image.type` 和颜色。选港提示是排序值 `1000` 的独立画布，提示背景与文字都放行射线。保留原版列表的选港模式用 `CanvasGroup` 切换透明度和交互，再恢复原值。 [PortPickerUi](../../src/PortSelection/PortPickerUi.cs) · [选港会话](../../src/PortSelection/MapPortPicker.cs)
 - **原版舰队、潜艇列表。** `FleetViewport` 继续使用原版行和 `ScrollRect`，只控制可见范围及上下 `padding`。修改原版行美术时保持等高和原有父节点布局，方便视口继续按范围激活。 [FleetViewport](../../src/Viewport/FleetViewport.cs)
 
 ## 图片接入方案
@@ -81,7 +81,7 @@ flowchart LR
 | `scale` | 整数 `1` 或 `2`，默认 `1`。用于换算九宫边距。 |
 | `borderPx` | 四边的源图像素数，键为 `left`、`right`、`top`、`bottom`。填写时四项均为非负整数，两侧之和须小于源图对应尺寸。 |
 
-外框和按钮底需要非零九宫边距。外框只绘制周边，按钮底同时绘制中心。背景有非零边距时用九宫拉伸，其他背景铺满目标矩形。职责图标省略 `borderPx` 即可等比居中。在两倍素材上填入 `16` 像素的左边距，对应参考画布上的 `8` 单位。
+外框和按钮底需要非零九宫边距。外框只绘制周边，按钮底同时绘制中心。背景有非零边距时用九宫拉伸，其他背景铺满目标矩形。图标和徽章省略 `borderPx` 即可等比居中。在两倍素材上填入 `16` 像素的左边距，对应参考画布上的 `8` 单位。
 
 单张 PNG 的宽高各为 `1–4096` 像素，文件上限 `16 MiB`。单套主题的贴图像素预算为 `16,777,216`，每个加载成功的 ID 分别计入预算。清单文件上限为 `256 KiB`。 [清单与尺寸校验](../../src/Themes/ThemeAsset.cs) · [贴图像素预算](../../src/Themes/ThemeLibrary.cs)
 
@@ -124,11 +124,30 @@ flowchart LR
 | 现役与在建的详情窗 | `roster.detail.{background,border,portrait}` | 框体宽 `232–272`、高 `130`。立绘位于右侧，等比放入 `86 × 91` 的区域。 |
 | 建队浮层 | `fleet.creation.{background,border,portrait}` | 框体为 `317 × 418`，立绘在列表区右侧，等比放入 `128 × 190` 的区域。 |
 | 卡片贴角立绘 | `fleet.card.portrait` | 两类卡片共用，在卡片右侧等比放入 `62 × 82` 的区域，随舰队卡视口裁切。 |
-| 加号卡 | `button.create-fleet.{normal,active,drop-allowed,drop-denied}` | `44 × 160`，九宫按钮底。拖放接受或拒绝优先于打开建队窗的激活态。程序绘制 `+`。 |
+| 加号卡 | `button.create-fleet.{normal,active,drop-allowed,drop-denied}`、`icon.create-fleet` | `44 × 160`，九宫按钮底。拖放接受或拒绝优先于打开建队窗的激活态。`+` 可以单独换成 `24 × 24` 等比图标。 |
 | 舰艇行 | `roster.row.background.{normal,selected}` | 现役行高 `59`，在建行高 `61`，宽度可变。两侧共用素材，分别沿用选中提示与状态色块。 |
 | 目的地徽章 | `icon.map.destination` | 移动目标和智能归港中心共用 `22 × 22` 的等比图标，没有贴图时显示内置 `+` 标记。 |
 
 三处立绘和目的地徽章使用透明 PNG，省略 `borderPx`。立绘叠在底纹上方和文字下方，可单独安装。信息格和舰艇行的背景可以用九宫切片适配不同宽度。缺少当前状态的贴图时使用该状态的内置样式，例如普通行素材与内置选中行可以同时显示。 [新增槽位的规划与绘制入口](../planned/ui-texture-themes.md#下一轮拟新增的素材槽位) · [示例清单](../../examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/theme.json)
+
+### 命令页、辅助控件与选港素材
+
+| 用途 | ID | 参考尺寸与绘制位置 |
+| --- | --- | --- |
+| 命令页框体与空状态 | `command.page.{background,border}`、`command.empty.background` | 命令页共用左侧名册的 `496 × 418`。空状态通栏高 `87`，标题和提示由 TMP 叠加。 |
+| 统计卡 | `command.metric.background.{normal,active,warning}` | 卡高 `42`，宽随统计项数量变化。警告素材优先于激活素材，缺图时沿用统计项原有的文字和外框颜色。 |
+| 命令结果与表格 | `command.result.{background,border}`、`command.table.{header,row}` | 框体用于智能归港港口列表和逐舰详情。表头和行底在移动批次、港口列表和逐舰详情共用，行高随列表变化。 |
+| 职责总览 | `command.roles.{group,member}` | 分组和成员的行底，各自适配其缩进。展开按钮仍用通用按钮及展开图标。 |
+| 舰队栏筛选 | `button.fleet-filter.{normal,active}`、`icon.fleet.{surface,submarine,pool}` | 三个筛选按钮宽 `66`。等比图标放在 `14 × 14` 内，舰队卡共用水面与潜艇图标，未编组卡使用 `pool`。 |
+| 弹层与提示 | `panel.menu.{background,border}`、`panel.dialog.{background,border}`、`panel.tooltip.{background,border}` | 菜单框体适用于舰种、港口、排序与舰艇或舰队操作。对话框适用于重命名、报废复核与确认。悬停提示使用独立框体。菜单选项继续复用通用按钮。 |
+| 输入框 | `input.{search,rename,creation}.background` | 两侧搜索、舰艇和舰队重命名、建队名称各按用途取图。贴图直接更新现有 TMP 输入框的底图。 |
+| 小按钮、徽章与状态 | `icon.control.{close,remove}`、`icon.roster.{flagship,commander}`、`icon.fleet.repair`、`roster.status.{port,sea}`、`roster.summary.background` | 关闭和移除图标为 `14 × 14`。旗舰与指挥艇徽章分别为 `41 × 18`、`54 × 18`，维修角章为 `37 × 19`，保留程序绘制的文字。状态列高 `18`，`sea` 用于所有非在港状态。汇总贴图同时用于现役、建队和在建名册。 |
+| 滚动与容量 | `scroll.{horizontal,vertical}.{track,thumb}`、`bar.capacity.track`、`bar.capacity.fill.{normal,warning}` | 横竖轨道各有材质，滑块长度由内容计算。舰队编制和港容条共用容量素材，条高 `3–4`。 |
+| 拖放 | `drag.insertion.{line,cap}`、`drag.preview.{background,stripe}` | 插入线宽 `4`、端帽为 `10 × 4`，预览为 `300 × 64`，状态条宽约 `5.4`。状态条会乘上程序的拖放颜色，推荐使用中性灰白素材。 |
+| 归港与选港地图 | `icon.map.port-candidate`、`map.split.allocation.{background,warning}`、`map.split.hover.background`、`map.split.range` | 港旗旁的候选标记使用 `9 × 9` 等比图标。分配标签为 `255 × 22`，悬停底为 `295 × 26`，范围纹样按虚线段单独拉伸，线段高 `2`。 |
+| 原版窗口内的选港入口 | `button.port-picker.normal`、`map.port-picker.banner` | 入口沿用原版按钮的矩形和颜色切换。提示条为独立画布的 `540 × 43`。 |
+
+Brass and Indigo 的清单给出了上述全部 ID 的示例。每个图标、背景、边框和按钮状态分别回退。同一个 PNG 可以复用于多个 ID。 [示例清单](../../examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/theme.json) · [全部 ID 与类型](../../src/Themes/ThemeAsset.cs)
 
 ### 回退和检查
 
@@ -136,10 +155,11 @@ flowchart LR
 - 清单无法读取、JSON 无效、版本不受支持或已知 ID 重复时，本次切换失败并保留当前主题。启动时已保存的主题加载失败则使用默认外观。应用成功后可在 `MelonLoader/Latest.log` 找到 `Fleet theme applied`，记录包含加载与跳过数量。
 - 在窄画面检查九宫边角、舰队卡半张可见时的裁切、两侧名册标题的可读性和命令栏的长短按钮。用完整主题和只包含一个 ID 的主题检查普通、选中、禁用、拖放接受与拒绝的反馈。
 - 在隔离战役验证主题选择后无须重启即可显示，检查拖动排序、名册勾选、右键留白回退和港旗点击。实机已用 Brass and Indigo 验证标题页切换、重载、恢复默认和旧 Sprite 回收，并在同一进程载入战役确认舰队栏、命令栏和两侧名册的渲染。
-- 本轮在隔离战役核对了 16 个新增 ID 的实际绘制。移除选中行 PNG 后，两侧保持内置选中高亮。损坏目的地徽章 PNG 后，移动目标和智能归港中心恢复内置 `+`。卡片背景省略时，独立立绘仍可显示。
+- 在隔离战役移除选中行 PNG 后，两侧保持内置选中高亮。损坏目的地徽章 PNG 后，移动目标和智能归港中心恢复内置 `+`。卡片背景省略时，独立立绘仍可显示。
+- 命令页和辅助素材的回退用例覆盖了省略建队输入框底、菜单 PNG 丢失和滚动滑块、候选港图标、选港提示图损坏。输入框和选港控件保留原有节点，恢复默认外观时释放旧 Sprite。
 
 ### 接入代码
 
-`ThemeAsset` 定义可用的 ID 及其类型。`ThemeLibrary` 在 Unity 主线程每帧最多解码一张 PNG，整套候选资源就绪后才替换旧主题，并通过 MelonPreferences 保存选择。缓存由 Mod 持有，主题纹理与 Sprite 在原版载入战役时跨越 `UnloadUnusedAssets`。`Mod.UpdateThemes` 发布后清除两侧绘制池中旧贴图的引用，包括隐藏的槽，再释放旧资源。 [清单与 ID](../../src/Themes/ThemeAsset.cs) · [主题缓存](../../src/Themes/ThemeLibrary.cs) · [发布与画布清理](../../src/Mod.cs)
+`ThemeAsset` 定义可用的 ID 及其类型。`ThemeLibrary` 在 Unity 主线程每帧最多解码一张 PNG，整套候选资源就绪后才替换旧主题，并通过 MelonPreferences 保存选择。缓存由 Mod 持有，主题纹理与 Sprite 在原版载入战役时跨越 `UnloadUnusedAssets`。`Mod.UpdateThemes` 发布后清除两侧绘制池中旧贴图的引用，同步更新输入框、拖动预览、候选港图标和选港入口与提示，再释放旧资源。 [清单与 ID](../../src/Themes/ThemeAsset.cs) · [主题缓存](../../src/Themes/ThemeLibrary.cs) · [发布与画布清理](../../src/Mod.cs)
 
 新增 ID 时同步设置资产类型和绘制调用。面板底纹与边框通过 `Frame` 选择，单个图标可用 `Theme` 查找后交给 `Draw`。绘制池复用 `Tile.Background`，按素材应用 `Image.Type.Sliced` 或 `Simple`，切换到纯色时移除旧 Sprite。文字铺在主题底纹上时使用透明文字底，保留具有独立状态含义的色块。装饰贴图关闭射线，原有布局和命中逻辑继续决定互动范围。 [画布、贴图层与复用](../../src/Map/MapPanelSurface.cs) · [构建引用](../../CampaignFleetManagement.csproj)
