@@ -114,9 +114,9 @@ flowchart LR
 | 底部命令按钮 | `button.command.{normal,active,disabled,warning}` | 高 `53`、宽度可变。状态优先级为激活、禁用、警告、普通，主副标题单独绘制。 [DrawCommandButton](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
 | 职责展开图标 | `icon.role.{collapsed,expanded}` | `12 × 12`，沿用现有展开按钮的命中范围。 [DrawRoleChevron](../../src/StandingFleets/UI/FleetPanel.RoleOverview.cs) |
 
-### 开发版新增素材槽位
+### v1.0.0 补充素材槽位
 
-以下槽位由当前源码构建提供。仓库中的 Brass and Indigo 示例主题已包含这一轮素材，清单继续使用 `schemaVersion: 1`。
+以下槽位已随 v1.0.0 发布。Brass and Indigo 示例主题包含这些素材，清单继续使用 `schemaVersion: 1`。
 
 | 用途 | ID | 放置和缩放 |
 | --- | --- | --- |
@@ -128,7 +128,7 @@ flowchart LR
 | 舰艇行 | `roster.row.background.{normal,selected}` | 现役行高 `59`，在建行高 `61`，宽度可变。两侧共用素材，分别沿用选中提示与状态色块。 |
 | 目的地徽章 | `icon.map.destination` | 移动目标和智能归港中心共用 `22 × 22` 的等比图标，没有贴图时显示内置 `+` 标记。 |
 
-三处立绘和目的地徽章使用透明 PNG，省略 `borderPx`。立绘叠在底纹上方和文字下方，可单独安装。信息格和舰艇行的背景可以用九宫切片适配不同宽度。缺少当前状态的贴图时使用该状态的内置样式，例如普通行素材与内置选中行可以同时显示。 [新增槽位的规划与绘制入口](../planned/ui-texture-themes.md#下一轮拟新增的素材槽位) · [示例清单](../../examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/theme.json)
+三处立绘和目的地徽章使用透明 PNG，省略 `borderPx`。立绘叠在底纹上方和文字下方，可单独安装。信息格和舰艇行的背景可以用九宫切片适配不同宽度。缺少当前状态的贴图时使用该状态的内置样式，例如普通行素材与内置选中行可以同时显示。 [补充槽位的规划与绘制入口](../planned/ui-texture-themes.md#七类补充素材槽位) · [示例清单](../../examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/theme.json)
 
 ### 命令页、辅助控件与选港素材
 

@@ -298,3 +298,16 @@ Windows x64 Release 构建零警告、零错误。CLR 和文件版本为 `0.9.0.
 | --- | --- |
 | [v0.9.0 安装包](../../release/v0.9.0/CampaignFleetManagement-v0.9.0.zip) | `4B352706652CCEB5D0ABC81CBE6AD8FF13177C795C9563A0ABCE154CB77A84AB` |
 | 包内 `Mods/CampaignFleetManagement.dll` | `6DCF7332CDEA50E4584A7C5B3B212807FDDA6FC6974761E9C96F268D783974EA` |
+
+#### v1.0.0 舰队界面主题验证
+
+Windows x64 Release 构建零警告、零错误。程序集和文件版本均为 `1.0.0.0`，从 ZIP 安装到隔离游戏副本后，MelonLoader 日志显示 `Campaign Fleet Management v1.0.0`。ZIP 内的 DLL、中文说明和完整示例主题均通过 CRC 校验，与仓库文件或构建产物逐字节一致。 [使用说明](../../release/v1.0.0/使用说明.txt)
+
+示例主题的 82 个槽位全部加载。从标题页选择主题后，在同一进程进入战役验证新增框体、命令结果、辅助控件与选港素材。恢复默认外观时，现有输入框和选港对象恢复内置样式，旧 Sprite 已释放。正式存档、设置和已安装 Mod DLL 的哈希在验证前后一致。 [主题素材接入](ui-rendering.md#图片接入方案)
+
+回退用例仅修改隔离副本的主题，省略部分槽位、移除已声明文件并替换损坏的 PNG。受影响的 9 个槽位使用内置样式，其余 73 个槽位正常加载。缺失的菜单底图与正常的主题边框可同时显示，坏掉的候选港图标恢复为内置菱形。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| [v1.0.0 安装包](../../release/v1.0.0/CampaignFleetManagement-v1.0.0.zip) | `40BCFD6CF0ABBE94AA6520C6F9054D850310DC100D26AE226F13A3A572D4AE65` |
+| 包内 `Mods/CampaignFleetManagement.dll` | `BFA9D0DD17C27DFE4840779305C0822AD546391ECB515ADFB3D52280F80E6336` |

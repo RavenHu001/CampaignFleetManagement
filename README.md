@@ -4,11 +4,11 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ## 下载与安装
 
-[下载 v0.9.0 ZIP](release/v0.9.0/CampaignFleetManagement-v0.9.0.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
+[下载 v1.0.0 ZIP](release/v1.0.0/CampaignFleetManagement-v1.0.0.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 将 ZIP 内的 `Mods` 文件夹合并到游戏根目录。升级时关闭游戏并替换同名 DLL。若从源码构建，将 DLL 放到 `Mods`，再按下文放入示例主题。
-3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v0.9.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
+3. 启动游戏，在 `MelonLoader/Latest.log` 中核对 `Campaign Fleet Management v1.0.0`。选港和潜艇页优化加载后，日志分别显示 `Fleet port selection hooks installed.` 和 `Submarine viewport hooks installed.`。
 
 适用环境为 Windows x64、UAD 1.7.0.0（Steam build 20510515）和 MelonLoader 0.7.3。测试环境为 SMS 1.7.3b（r11-beta2）与 TAF 3.22.0-SMS.2-rc41。卸载时，关闭游戏并移除 `Mods/CampaignFleetManagement.dll`。
 
@@ -24,7 +24,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 安装包自带 `Brass and Indigo`。从源码构建时，将[示例主题文件夹](examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/)复制到游戏的 `Mods/CampaignFleetManagement/Themes/` 下，使主题目录直接包含 `theme.json`。在标题主菜单页面右下角打开「舰队界面主题」，选择 `Brass and Indigo` 后进入或继续战役，舰队栏与两侧名册即可使用靛蓝底纹和黄铜边框。选择会自动保存，在同一次游戏运行中生效。
 
-选择「默认外观」可恢复内置样式。制作贴图时可保存新的 PNG 后点「重新加载当前主题」。主题格式和可替换的贴图见[开发者素材接入说明](docs/implemented/ui-rendering.md#图片接入方案)。
+Brass and Indigo 也提供详情窗、建队浮层、命令页、菜单、拖放反馈和选港界面的素材。缺图或坏图时，对应元素继续用内置样式。选择「默认外观」可恢复所有内置样式。制作贴图时可保存新的 PNG 后点「重新加载当前主题」。 [开发者素材接入说明](docs/implemented/ui-rendering.md#图片接入方案)
 
 ### 大地图常备舰队
 
@@ -94,12 +94,12 @@ dotnet build -c Release
 | [src/Diagnostics/](src/Diagnostics/) | 可选的舰队刷新探针。 |
 | [docs/implemented/](docs/implemented/) | 已实现功能的规则、源码入口和验收记录，包括[智能归港](docs/implemented/fleet-split-return.md)。 |
 | [docs/planned/](docs/planned/) | 后续扩展规划与想法备忘。 |
-| [release/](release/) | 按版本存放安装包。[v0.9.0 ZIP](release/v0.9.0/CampaignFleetManagement-v0.9.0.zip) 内含 DLL、示例主题与[使用说明](release/v0.9.0/使用说明.txt)。 |
+| [release/](release/) | 按版本存放安装包。[v1.0.0 ZIP](release/v1.0.0/CampaignFleetManagement-v1.0.0.zip) 内含 DLL、示例主题与[使用说明](release/v1.0.0/使用说明.txt)。 |
 | `bin/`、`obj/` | .NET 构建输出和中间文件，均由本机构建生成。 |
 | `.local-tests/` | 本机隔离测试的日志、探针项目和测试数据。按验证任务分目录，已排除在 Git 和正式构建之外。 |
 
 游戏实际加载的是游戏目录 `Mods/` 内的 DLL。原版调用取证使用上一级开发目录的共享 Cpp2IL 输出。
 
-主题切换与安装包校验见 [v0.9.0 验收记录](docs/implemented/fleet-page-performance.md#v090-舰队界面主题验证)。舰队移动选点的玩家复测见 [v0.8.2 验收记录](docs/implemented/fleet-page-performance.md#v082-舰队移动选点验证)。
+主题切换、素材回退与安装包校验见 [v1.0.0 验收记录](docs/implemented/fleet-page-performance.md#v100-舰队界面主题验证)。舰队移动选点的玩家复测见 [v0.8.2 验收记录](docs/implemented/fleet-page-performance.md#v082-舰队移动选点验证)。
 
 [开发方案](docs/implemented/development-draft.md) · [界面绘制与图片素材接入](docs/implemented/ui-rendering.md) · [性能记录与本地验证索引](docs/implemented/fleet-page-performance.md)
