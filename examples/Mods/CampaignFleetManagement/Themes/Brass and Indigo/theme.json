@@ -13,6 +13,7 @@
       "scale": 2,
       "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
     },
+    "fleet.card.portrait": { "file": "card-portrait.png", "scale": 2 },
     "roster.in-service.background": { "file": "panel-background.png" },
     "roster.in-service.border": {
       "file": "brass-frame.png",
@@ -25,11 +26,45 @@
       "scale": 2,
       "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
     },
+    "roster.detail.background": { "file": "panel-background.png" },
+    "roster.detail.border": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "roster.detail.portrait": { "file": "detail-portrait.png", "scale": 2 },
+    "roster.row.background.normal": {
+      "file": "row-normal.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 8, "bottom": 8 }
+    },
+    "roster.row.background.selected": {
+      "file": "row-selected.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 8, "bottom": 8 }
+    },
+    "fleet.creation.background": { "file": "panel-background.png" },
+    "fleet.creation.border": {
+      "file": "brass-frame.png",
+      "scale": 2,
+      "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "fleet.creation.portrait": { "file": "creation-portrait.png", "scale": 2 },
     "command.bar.background": { "file": "panel-background.png" },
     "command.bar.border": {
       "file": "brass-frame.png",
       "scale": 2,
       "borderPx": { "left": 16, "right": 16, "top": 16, "bottom": 16 }
+    },
+    "command.info.background.normal": {
+      "file": "info-normal.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 8, "bottom": 8 }
+    },
+    "command.info.background.warning": {
+      "file": "info-warning.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 8, "bottom": 8 }
     },
     "button.common.normal": {
       "file": "command-button.png",
@@ -41,6 +76,27 @@
       "scale": 2,
       "borderPx": { "left": 12, "right": 12, "top": 12, "bottom": 12 }
     },
-    "icon.role.collapsed": { "file": "role-expand.png", "scale": 2 }
+    "button.create-fleet.normal": {
+      "file": "add-normal.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 16, "bottom": 16 }
+    },
+    "button.create-fleet.active": {
+      "file": "add-active.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 16, "bottom": 16 }
+    },
+    "button.create-fleet.drop-allowed": {
+      "file": "add-drop-allowed.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 16, "bottom": 16 }
+    },
+    "button.create-fleet.drop-denied": {
+      "file": "add-drop-denied.png",
+      "scale": 2,
+      "borderPx": { "left": 12, "right": 12, "top": 16, "bottom": 16 }
+    },
+    "icon.role.collapsed": { "file": "role-expand.png", "scale": 2 },
+    "icon.map.destination": { "file": "destination.png", "scale": 2 }
   }
 }

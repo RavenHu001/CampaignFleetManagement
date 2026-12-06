@@ -131,19 +131,20 @@ internal sealed class RosterVesselDetails
     {
         var entry = _entries.GetValueOrDefault(id);
         Bounds = bounds;
-        ui.Frame(bounds);
+        var portrait = new Rect(bounds.xMax - 92, bounds.y + 32, 86, bounds.height - 39);
+        var textFill = ui.Frame(bounds, "roster.detail", portraitBounds: portrait) ? Color.clear : Panel;
         float x = bounds.x + 10, y = bounds.y + 5, width = bounds.width - 20;
         float labelWidth = Math.Min(100, width * .42f);
         var close = new Rect(bounds.xMax - 36, y, 28, 26);
-        ui.Draw(new Rect(x, y, close.x - x - 5, 24), Panel, name, 17, bold: true);
-        ui.Draw(new Rect(x, y + 24, width, 20), Panel, $"{design} · {type}", 14, ink: Muted);
+        ui.Draw(new Rect(x, y, close.x - x - 5, 24), textFill, name, 17, bold: true);
+        ui.Draw(new Rect(x, y + 24, width, 20), textFill, $"{design} · {type}", 14, ink: Muted);
         ui.Draw(new Rect(x, y + 47, width, 1), Line, raycast: false);
         void Field(int index, string label, string value, Color ink)
         {
             float top = y + 51 + index * 22;
-            ui.Draw(new Rect(x, top, labelWidth, 22), Panel, label, 14, ink: Muted);
+            ui.Draw(new Rect(x, top, labelWidth, 22), textFill, label, 14, ink: Muted);
             var valueBounds = new Rect(x + labelWidth + 4, top, width - labelWidth - 4, 22);
-            ui.Draw(valueBounds, Panel, value, 15, ink: ink);
+            ui.Draw(valueBounds, textFill, value, 15, ink: ink);
             if (index == 2 && entry?.Monthly != null) _amountBounds = valueBounds;
         }
         Field(0, Text("排水量", "Displacement"), tonnage is { } tons

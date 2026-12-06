@@ -157,8 +157,8 @@ internal sealed partial class ConstructionPanel
             var row = _filtered[_offset + index];
             var bounds = new Rect(x, y + index * RowHeight, width - (scroll != null ? 17 : 0), RowHeight - 4);
             var checkedRow = _selected.Contains(row.Id);
-            var fill = checkedRow ? Active : Cell;
-            ui.Draw(bounds, fill);
+            var fill = ui.DrawBackground(bounds, checkedRow ? Active : Cell,
+                checkedRow ? "roster.row.background.selected" : "roster.row.background.normal");
             if (checkedRow)
                 ui.Draw(new Rect(x, bounds.y, 3, bounds.height), Accent, raycast: false);
             string? name = RosterSort.KnownText(row.Name);

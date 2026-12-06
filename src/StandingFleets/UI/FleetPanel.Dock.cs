@@ -229,11 +229,14 @@ internal sealed partial class FleetPanel
             DrawScrollTrack(scroll, offset => _cardOffset = offset);
         var add = CreateFleetButton;
         bool creating = _editor == Editor.Create;
+        bool draggingToAdd = _dragging && _hoverTarget == "+";
         var addTint = creating ? FleetTint(ViewFilter) : Accent;
-        ui.Draw(add, creating ? addTint : Line);
-        var addFill = _dragging && _hoverTarget == "+" ? (_dropValid ? Active : Warning)
+        var addFill = draggingToAdd ? (_dropValid ? Active : Warning)
             : creating ? FleetSelectionFill(ViewFilter) : ControlFill;
-        ui.Draw(Inset(add, 1), addFill, "+", 30, true, ink: addTint);
+        string addState = draggingToAdd ? (_dropValid ? "drop-allowed" : "drop-denied") : creating ? "active" : "normal";
+        var addGraphic = Theme("button.create-fleet." + addState);
+        ui.Draw(add, addGraphic.HasValue ? Color.white : creating ? addTint : Line, graphic: addGraphic);
+        ui.Draw(Inset(add, 1), addGraphic.HasValue ? Color.clear : addFill, "+", 30, true, ink: addTint);
         if (!CommandOpen) _hits.Add(new Hit(add, Area.CreateFleet, null, BeginCreate));
 
         var pool = FleetPoolCard;
@@ -250,7 +253,8 @@ internal sealed partial class FleetPanel
         var fill = selected ? FleetSelectionFill(ViewFilter) : Cell;
         var edge = hovered ? (_dropValid ? Accent : Officer) : selected ? FleetTint(ViewFilter) : Line;
         string border = hovered ? (_dropValid ? ".drop-allowed" : ".drop-denied") : selected ? ".selected" : ".normal";
-        Color textFill = ui.Frame(box, "fleet.card", fill, edge, border) ? Color.clear : fill;
+        var portrait = new Rect(box.xMax - 66, box.yMax - 106, 62, 82);
+        Color textFill = ui.Frame(box, "fleet.card", fill, edge, border, portrait) ? Color.clear : fill;
         if (selected || hovered)
             ui.Draw(new Rect(box.x + 1, box.y + 1, box.width - 2, 3), edge, raycast: false);
         var kind = fleet == null ? ViewFilter == FleetViewFilter.All ? "◇ 舰艇池" : $"◇ {ViewFilter.Label()}"
@@ -346,7 +350,7 @@ internal sealed partial class FleetPanel
         float coordinatesWidth = Math.Min(132, box.width * .46f);
         bool atSea = point.PortId == null;
         string name = atSea ? ReturnTargetSea(point) : DestinationName(point);
-        ui.Draw(box, Cell);
+        ui.DrawBackground(box, Cell, "command.info.background.normal");
         ui.Draw(new Rect(box.x, box.y, labelWidth, box.height), Color.clear, "归队点", 13, ink: Muted);
         ui.Draw(new Rect(box.x + labelWidth, box.y, box.width - coordinatesWidth - labelWidth, box.height),
             Color.clear, name, 14, ink: atSea && !CommandOpen ? Accent : Ink, maxLines: 1);
@@ -402,7 +406,8 @@ internal sealed partial class FleetPanel
     private void DrawStatus(Rect box, string label, string value, bool caution = false)
     {
         var ui = _surface!;
-        var fill = caution ? Warning : Cell;
+        var fill = ui.DrawBackground(box, caution ? Warning : Cell,
+            caution ? "command.info.background.warning" : "command.info.background.normal");
         float labelWidth = label.Length > 2 ? 54 : 42;
         ui.Draw(new Rect(box.x, box.y, labelWidth, box.height), fill, label, 13, ink: Muted);
         var text = new Rect(box.x + labelWidth, box.y, box.width - labelWidth, box.height);

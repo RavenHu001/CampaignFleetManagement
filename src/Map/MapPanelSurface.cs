@@ -208,15 +208,30 @@ internal class MapPanelSurface
 
     internal static ThemeGraphic? Theme(string id) => Mod.Instance?.Themes?.Find(id);
 
-    // 返回底纹是否接管填充。调用方据此让同色的标签背景透出底纹。
-    internal bool Frame(Rect bounds, string? theme = null, Color? fill = null, Color? edge = null, string borderVariant = "")
+    // 返回底纹或立绘是否实际绘制，供调用方将随底纹变化的标签改成透明底。
+    internal bool Frame(Rect bounds, string? theme = null, Color? fill = null, Color? edge = null, string borderVariant = "",
+        Rect? portraitBounds = null)
     {
         var background = theme == null ? null : Theme(theme + ".background");
         var border = theme == null ? null : Theme(theme + ".border" + borderVariant);
+        bool themedFill = background.HasValue;
         Draw(bounds, border.HasValue ? Color.clear : edge ?? Line);
         Draw(Inset(bounds, 1), background.HasValue ? Color.white : fill ?? Panel, graphic: background);
+        if (theme != null && portraitBounds is { } portraitRect && Theme(theme + ".portrait") is { } portrait)
+        {
+            Draw(portraitRect, Color.white, raycast: false, graphic: portrait);
+            themedFill = true;
+        }
         if (border.HasValue) Draw(bounds, Color.white, raycast: false, graphic: border);
-        return background.HasValue;
+        return themedFill;
+    }
+
+    // 用于普通文字层与背景同色的行和信息格。主题素材存在时让文字层透出底图。
+    internal Color DrawBackground(Rect bounds, Color fill, string theme)
+    {
+        var graphic = Theme(theme);
+        Draw(bounds, graphic.HasValue ? Color.white : fill, graphic: graphic);
+        return graphic.HasValue ? Color.clear : fill;
     }
 
     internal void ButtonFace(Rect bounds, string text, bool active = false, bool enabled = true, bool danger = false)

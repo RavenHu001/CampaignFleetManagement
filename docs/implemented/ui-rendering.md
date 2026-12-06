@@ -114,12 +114,29 @@ flowchart LR
 | 底部命令按钮 | `button.command.{normal,active,disabled,warning}` | 高 `53`、宽度可变。状态优先级为激活、禁用、警告、普通，主副标题单独绘制。 [DrawCommandButton](../../src/StandingFleets/UI/FleetPanel.Dock.cs) |
 | 职责展开图标 | `icon.role.{collapsed,expanded}` | `12 × 12`，沿用现有展开按钮的命中范围。 [DrawRoleChevron](../../src/StandingFleets/UI/FleetPanel.RoleOverview.cs) |
 
+### 开发版新增素材槽位
+
+以下槽位由当前源码构建提供。仓库中的 Brass and Indigo 示例主题已包含这一轮素材，清单继续使用 `schemaVersion: 1`。
+
+| 用途 | ID | 放置和缩放 |
+| --- | --- | --- |
+| 命令信息格 | `command.info.background.{normal,warning}` | 底栏的归队点、范围和反馈，以及左侧命令页的紧凑字段。高约 `24–26`、宽度可变。 |
+| 现役与在建的详情窗 | `roster.detail.{background,border,portrait}` | 框体宽 `232–272`、高 `130`。立绘位于右侧，等比放入 `86 × 91` 的区域。 |
+| 建队浮层 | `fleet.creation.{background,border,portrait}` | 框体为 `317 × 418`，立绘在列表区右侧，等比放入 `128 × 190` 的区域。 |
+| 卡片贴角立绘 | `fleet.card.portrait` | 两类卡片共用，在卡片右侧等比放入 `62 × 82` 的区域，随舰队卡视口裁切。 |
+| 加号卡 | `button.create-fleet.{normal,active,drop-allowed,drop-denied}` | `44 × 160`，九宫按钮底。拖放接受或拒绝优先于打开建队窗的激活态。程序绘制 `+`。 |
+| 舰艇行 | `roster.row.background.{normal,selected}` | 现役行高 `59`，在建行高 `61`，宽度可变。两侧共用素材，分别沿用选中提示与状态色块。 |
+| 目的地徽章 | `icon.map.destination` | 移动目标和智能归港中心共用 `22 × 22` 的等比图标，没有贴图时显示内置 `+` 标记。 |
+
+三处立绘和目的地徽章使用透明 PNG，省略 `borderPx`。立绘叠在底纹上方和文字下方，可单独安装。信息格和舰艇行的背景可以用九宫切片适配不同宽度。缺少当前状态的贴图时使用该状态的内置样式，例如普通行素材与内置选中行可以同时显示。 [新增槽位的规划与绘制入口](../planned/ui-texture-themes.md#下一轮拟新增的素材槽位) · [示例清单](../../examples/Mods/CampaignFleetManagement/Themes/Brass%20and%20Indigo/theme.json)
+
 ### 回退和检查
 
 - 缺少某个 ID 时使用该状态的内置样式。仅提供普通按钮贴图时，禁用状态仍使用内置样式。已声明的文件无法读取、PNG 损坏或边距无效时，日志会以 `skipped '<ID>'` 标明原因，其余可用的素材继续应用。
 - 清单无法读取、JSON 无效、版本不受支持或已知 ID 重复时，本次切换失败并保留当前主题。启动时已保存的主题加载失败则使用默认外观。应用成功后可在 `MelonLoader/Latest.log` 找到 `Fleet theme applied`，记录包含加载与跳过数量。
 - 在窄画面检查九宫边角、舰队卡半张可见时的裁切、两侧名册标题的可读性和命令栏的长短按钮。用完整主题和只包含一个 ID 的主题检查普通、选中、禁用、拖放接受与拒绝的反馈。
 - 在隔离战役验证主题选择后无须重启即可显示，检查拖动排序、名册勾选、右键留白回退和港旗点击。实机已用 Brass and Indigo 验证标题页切换、重载、恢复默认和旧 Sprite 回收，并在同一进程载入战役确认舰队栏、命令栏和两侧名册的渲染。
+- 本轮在隔离战役核对了 16 个新增 ID 的实际绘制。移除选中行 PNG 后，两侧保持内置选中高亮。损坏目的地徽章 PNG 后，移动目标和智能归港中心恢复内置 `+`。卡片背景省略时，独立立绘仍可显示。
 
 ### 接入代码
 

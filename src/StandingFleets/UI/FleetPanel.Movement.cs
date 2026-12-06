@@ -196,7 +196,7 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         if (_marker is { } marker)
-            ui.Draw(new Rect(marker.x - 11, marker.y - 11, 22, 22), Active, "+", 19, true, raycast: false);
+            DrawDestinationBadge(ui, marker);
         var plan = _preview;
         DrawCommandPage("移动舰队", _moveWhole, _moveIds!.Length, "目的地",
             _destination is { } target ? DestinationName(target) : "待选", _moveTip, "确认移动", ConfirmMovement, plan?.Count > 0);
@@ -247,6 +247,15 @@ internal sealed partial class FleetPanel
         void Metric(int index, string label, int value, bool caution = false) =>
             DrawCommandMetric(new Rect(body.x + index * (metricWidth + 4), body.y, metricWidth, 42),
                 label, $"{value} 艘", caution: caution);
+    }
+
+    private static void DrawDestinationBadge(MapPanelSurface ui, Vector2 point)
+    {
+        var bounds = new Rect(point.x - 11, point.y - 11, 22, 22);
+        if (Theme("icon.map.destination") is { } graphic)
+            ui.Draw(bounds, Color.white, raycast: false, graphic: graphic);
+        else
+            ui.Draw(bounds, Active, "+", 19, true, raycast: false);
     }
 
     private void SetMovePreviewOffset(int offset)

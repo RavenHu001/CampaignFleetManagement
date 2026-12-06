@@ -260,7 +260,7 @@ internal sealed partial class FleetPanel
             }
         }
         foreach (var point in SplitFlagPoints(camera, center))
-            ui.Draw(new Rect(point.x - 11, point.y - 11, 22, 22), Active, "+", 19, true, raycast: false);
+            DrawDestinationBadge(ui, point);
 
         // 地图港口标签避开左侧信息页和底部指挥台。
         var labels = new List<Rect> { Roster, Dock };

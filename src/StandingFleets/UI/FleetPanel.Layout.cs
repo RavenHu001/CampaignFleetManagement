@@ -243,9 +243,9 @@ internal sealed partial class FleetPanel
     {
         var ui = _surface!;
         bool check = _checked.Contains(v.Id);
-        Color color = check ? Active : Cell;
+        var textFill = ui.DrawBackground(row, check ? Active : Cell,
+            check ? "roster.row.background.selected" : "roster.row.background.normal");
         float y = row.y, left = row.x + 7, right = row.xMax - 3;
-        ui.Draw(row, color);
         if (_focus == v.Id || check)
             ui.Draw(new Rect(row.x, row.y, 3, row.height), check ? Accent : Muted, raycast: false);
         bool hasClass = !string.IsNullOrWhiteSpace(v.Design) && v.Design != "—";
@@ -262,8 +262,8 @@ internal sealed partial class FleetPanel
         const float statusWidth = 108;
         float statusX = right - statusWidth;
         var type = new Rect(statusX - 47, y + 2, 42, 20);
-        ui.Draw(new Rect(titleX, y, type.x - titleX - 3, 23), color, title, 17, ink: Ink, bold: true);
-        ui.Draw(type, color, v.Type, 14, true, ink: Muted);
+        ui.Draw(new Rect(titleX, y, type.x - titleX - 3, 23), textFill, title, 17, ink: Ink, bold: true);
+        ui.Draw(type, textFill, v.Type, 14, true, ink: Muted);
         ui.Draw(new Rect(statusX, y + 3, statusWidth, 18), v.InPort ? Active : ControlFill,
             v.InPort ? "在港" : v.AtSea ? "海上" : "不在港", 14, true, ink: v.InPort ? Accent : Ink, bold: true);
         ui.Draw(new Rect(statusX, y + 23, statusWidth, 18), Panel,
@@ -278,18 +278,18 @@ internal sealed partial class FleetPanel
         {
             // 舰名和位置分别裁切，待令只占位置栏。舰名给更宽的固定空间，便于区分同级舰。
             float nameWidth = (detailRight - left) * .62f;
-            ui.Draw(new Rect(left, y + 22, nameWidth, 18), color, v.Name, 14, ink: Ink);
+            ui.Draw(new Rect(left, y + 22, nameWidth, 18), textFill, v.Name, 14, ink: Ink);
             detailX += nameWidth + 4;
         }
-        ui.Draw(new Rect(detailX, y + 22, detailRight - detailX, 18), color, detail, 14, ink: Muted);
+        ui.Draw(new Rect(detailX, y + 22, detailRight - detailX, 18), textFill, detail, 14, ink: Muted);
         var damageInk = v.Damage.EndsWith('%') && v.Damage != "0%" ? Officer : Ink;
         const float monthlyWidth = 124, crewWidth = 100;
         float statWidth = (right - left - monthlyWidth - crewWidth) / 3;
-        ui.Draw(new Rect(left, y + 40, statWidth, 19), color, $"舰损 {v.Damage}", 13, ink: damageInk);
-        ui.Draw(new Rect(left + statWidth, y + 40, statWidth, 19), color, $"弹药 {v.Ammo}", 13, ink: v.Ammo == "—" ? Muted : Ink);
-        ui.Draw(new Rect(left + statWidth * 2, y + 40, statWidth, 19), color, $"燃料 {v.Fuel}", 13);
-        ui.Draw(new Rect(left + statWidth * 3, y + 40, crewWidth, 19), color, $"船员 {v.Crew}", 13);
-        ui.Draw(new Rect(right - monthlyWidth, y + 40, monthlyWidth, 19), color, $"月费 {_details.CardAmount(v.Id)}",
+        ui.Draw(new Rect(left, y + 40, statWidth, 19), textFill, $"舰损 {v.Damage}", 13, ink: damageInk);
+        ui.Draw(new Rect(left + statWidth, y + 40, statWidth, 19), textFill, $"弹药 {v.Ammo}", 13, ink: v.Ammo == "—" ? Muted : Ink);
+        ui.Draw(new Rect(left + statWidth * 2, y + 40, statWidth, 19), textFill, $"燃料 {v.Fuel}", 13);
+        ui.Draw(new Rect(left + statWidth * 3, y + 40, crewWidth, 19), textFill, $"船员 {v.Crew}", 13);
+        ui.Draw(new Rect(right - monthlyWidth, y + 40, monthlyWidth, 19), textFill, $"月费 {_details.CardAmount(v.Id)}",
             13, ink: Accent);
         _hits.Add(new Hit(row, Area.Row, v.Id, null));
     }
@@ -297,10 +297,11 @@ internal sealed partial class FleetPanel
     private void DrawCreation()
     {
         var ui = _surface!;
-        ui.Frame(Creation);
+        var portrait = new Rect(Creation.xMax - 145, Creation.yMax - 249, 128, 190);
+        bool themed = ui.Frame(Creation, "fleet.creation", portraitBounds: portrait);
         ui.DrawFleetFilterStrip(Creation, ViewFilter);
         float x = CreationNameField.x, width = CreationNameField.width;
-        ui.Draw(new Rect(x, 337, width, 33), Panel,
+        ui.Draw(new Rect(x, 337, width, 33), themed ? Color.clear : Panel,
             ViewFilter == FleetViewFilter.All ? "新建舰队" : $"新建舰队 · {ViewFilter.Label()}", 19, bold: true);
         var selected = _checked.Select(id => _controller.Catalog.Vessels.GetValueOrDefault(id)).ToArray();
         var types = selected.OfType<FleetVessel>().Select(ship => ship.IsSubmarine).Distinct().ToArray();
@@ -314,7 +315,7 @@ internal sealed partial class FleetPanel
             var id = _checked[_chosenOffset + i];
             if (!_controller.Catalog.Vessels.TryGetValue(id, out var ship)) continue;
             int y = 475 + i * 34;
-            ui.Draw(new Rect(x, y, 245, 31), Cell, $"{ship.Name} · {ship.Location}", 14);
+            ui.Draw(new Rect(x, y, 245, 31), themed ? Color.clear : Cell, $"{ship.Name} · {ship.Location}", 14);
             Control(new Rect(x + 248, y, 39, 31), "×", () => _checked.Remove(id));
         }
         DrawScrollbar(new Rect(x + 292, 475, 13, 201), _checked.Count, pageSize, _chosenOffset, offset => _chosenOffset = offset);
