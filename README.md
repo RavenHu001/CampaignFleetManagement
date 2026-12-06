@@ -4,7 +4,7 @@ Ultimate Admiral: Dreadnoughts 战役 Mod。在大地图上管理常备舰队和
 
 ## 下载与安装
 
-[下载 v1.0.0 ZIP](release/v1.0.0/CampaignFleetManagement-v1.0.0.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
+[下载 v1.0.0 ZIP](https://github.com/RavenHu001/CampaignFleetManagement/releases/download/v1.0.0/CampaignFleetManagement-v1.0.0.zip) · [从源码构建](#从源码构建) · [历史安装包](release/) · [更新日志](CHANGELOG.md)
 
 1. 在 UAD 游戏目录中安装 MelonLoader，启动游戏一次以初始化 MelonLoader，再关闭游戏。
 2. 将 ZIP 内的 `Mods` 文件夹合并到游戏根目录。升级时关闭游戏并替换同名 DLL。若从源码构建，将 DLL 放到 `Mods`，再按下文放入示例主题。
